@@ -613,6 +613,7 @@ try {
             foreach ($shops as $shop) {
                 $sales = Sale::withoutGlobalScope(\App\Models\Scopes\ShopScope::class)
                     ->where('shop_id', $shop->id)
+                    
                     ->whereDate('sale_date', '>=', $fromDate)
                     ->whereDate('sale_date', '<=', $toDate)
                     ->sum('total') ?? 0;
@@ -628,6 +629,7 @@ try {
                 $comparison[] = [
                     'shop_id' => $shop->id,
                     'shop_name' => $shop->name,
+                    'address' => $shop->address,
                     'sales' => (float) $sales,
                     'expenses' => (float) $expenses,
                     'profit' => (float) $profit,
@@ -637,6 +639,7 @@ try {
             return response()->json([
                 'success' => true,
                 'data' => $comparison,
+                
             ]);
         } catch (\Exception $e) {
             Log::error('Shop comparison error: ' . $e->getMessage());

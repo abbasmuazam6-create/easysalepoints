@@ -24,7 +24,10 @@
               <tr v-for="item in data" :key="item.shop_id" class="table-row">
                 <td class="shop-name-cell">
                   <div class="shop-avatar">{{ item.shop_name.charAt(0) }}</div>
-                  <span>{{ item.shop_name }}</span>
+                  <div class="shop-info">
+                    <span class="shop-name">{{ item.shop_name }}</span>
+                    <span v-if="item.address" class="shop-address">{{ item.address }}</span>
+                  </div>
                 </td>
                 <td class="right numeric-val">{{ formatCurrencyFull(item.sales) }}</td>
                 <td class="right numeric-val expense-color">{{ formatCurrencyFull(item.expenses) }}</td>
@@ -58,6 +61,7 @@ const props = defineProps<{
   data: Array<{
     shop_id: number;
     shop_name: string;
+    address?: string;
     sales: number;
     expenses: number;
     profit: number;
@@ -91,7 +95,13 @@ function createChart() {
 
   const sortedData = [...props.data].sort((a, b) => b.sales - a.sales);
 
-  const shops = sortedData.map(d => d.shop_name);
+  // ✅ Build multi-line labels: shop name + address
+  const shops = sortedData.map(d => {
+    const name = d.shop_name || 'Unknown';
+    const address = d.address ? d.address : '';
+    return address ? [name, address] : [name];
+  });
+
   const sales = sortedData.map(d => d.sales || 0);
   const expenses = sortedData.map(d => d.expenses || 0);
   const profit = sortedData.map(d => d.profit || 0);
@@ -104,7 +114,7 @@ function createChart() {
         {
           label: 'Sales',
           data: sales,
-          backgroundColor: '#0ea5e9', // Vibrant Slate Blue Accent
+          backgroundColor: '#0ea5e9',
           hoverBackgroundColor: '#0284c7',
           borderRadius: 3,
           barPercentage: 0.88,
@@ -113,7 +123,7 @@ function createChart() {
         {
           label: 'Expenses',
           data: expenses,
-          backgroundColor: '#f43f5e', // Refined Rose / Coral Red
+          backgroundColor: '#f43f5e',
           hoverBackgroundColor: '#e11d48',
           borderRadius: 3,
           barPercentage: 0.88,
@@ -122,7 +132,7 @@ function createChart() {
         {
           label: 'Profit',
           data: profit,
-          backgroundColor: '#10b981', // Crisp Mint Emerald
+          backgroundColor: '#10b981',
           hoverBackgroundColor: '#059669',
           borderRadius: 3,
           barPercentage: 0.88,
@@ -161,6 +171,11 @@ function createChart() {
           boxHeight: 6,
           boxPadding: 4,
           callbacks: {
+            title: function(context) {
+              // ✅ Show only shop name in tooltip title (not the address)
+              const shopIndex = context[0].dataIndex;
+              return sortedData[shopIndex]?.shop_name || '';
+            },
             label: function(context) {
               let label = context.dataset.label || '';
               if (label) label += ': ';
@@ -168,6 +183,12 @@ function createChart() {
                 label += formatCurrencyFull(context.parsed.y);
               }
               return label;
+            },
+            afterBody: function(context) {
+              // ✅ Show address as an extra tooltip line
+              const shopIndex = context[0].dataIndex;
+              const address = sortedData[shopIndex]?.address;
+              return address ? [' ' + address] : [];
             }
           }
         }
@@ -191,6 +212,7 @@ function createChart() {
             color: '#1e293b', 
             font: { size: 10, weight: '600', family: 'system-ui' },
             maxRotation: 0,
+            autoSkip: false,
           }
         }
       }
@@ -251,7 +273,7 @@ onUnmounted(destroyChart);
 }
 
 .chart-container {
-  height: 250px;
+  height: 280px;
   position: relative;
   width: 100%;
 }
@@ -334,6 +356,32 @@ td {
   justify-content: center;
   border-radius: 50%;
   border: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+/* Shop Info (name + address) */
+.shop-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shop-name {
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-address {
+  font-size: 9px;
+  font-weight: 400;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
 }
 
 .numeric-val {
@@ -343,7 +391,7 @@ td {
 }
 
 .expense-color {
-  color: #475569; /* Kept text neutral to maximize profit column focus pop */
+  color: #475569;
 }
 
 .right {
