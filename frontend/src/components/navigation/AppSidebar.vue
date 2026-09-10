@@ -1,0 +1,606 @@
+<template>
+<aside
+  ref="sidebarRef"
+  class="bg-emerald-900 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl"
+  :class="collapsed ? 'w-12' : 'w-40'"
+  @mouseleave="handleNavLeave"
+>
+
+  <!-- Logo -->
+  <div class="flex items-center h-12 px-3 border-b border-emerald-800 bg-white">
+    <div v-if="!collapsed" class="flex items-center gap-2">
+      <img
+        v-if="shopLogo && !logoLoading"
+        :src="shopLogo"
+        alt="Shop Logo"
+        class="h-8 w-8 object-contain rounded"
+      />
+      <span v-else class="text-lg font-bold text-gray-800">EasyShop</span>
+      <span class="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">POS</span>
+    </div>
+    <button
+      @click="toggleSidebar"
+      class="ml-auto p-1 rounded hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-600"
+    >
+      <font-awesome-icon
+        :icon="collapsed ? 'fa-solid fa-chevron-right' : 'fa-solid fa-chevron-left'"
+        class="text-xs"
+      />
+    </button>
+  </div>
+
+<!-- Navigation -->
+<nav class="flex-1 overflow-y-auto p-0 space-y-0">
+  <div
+    v-for="(item, index) in filteredMenuItems"
+    :key="item?.id || index"
+    class="relative nav-item"
+    :data-index="index"
+    @mouseenter="item && handleItemHover(item, $event)"
+  >
+    <button
+      v-if="item"
+      @click="handleMenuClick(item)"
+      class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-150"
+      :class="[
+        activeParent === item.id || activeTabId === item.id
+          ? 'bg-emerald-700 text-white font-semibold'
+          : 'text-emerald-100 hover:bg-emerald-800 hover:text-white'
+      ]"
+    >
+      <!-- Icon stays at full w-5 scale -->
+      <font-awesome-icon 
+        :icon="item.icon || 'fa-solid fa-square'" 
+        class="w-5 text-center text-sm shrink-0" 
+      />
+      <!-- Smaller, clean font layout for text labels -->
+      <span v-if="!collapsed" class="flex-1 text-xs truncate tracking-wide">
+        {{ item.label }}
+      </span>
+      <font-awesome-icon
+        v-if="!collapsed && item.children && item.children.length > 0"
+        :icon="activeParent === item.id ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"
+        class="text-[10px] text-emerald-300 shrink-0"
+      />
+    </button>
+  </div>
+</nav>
+
+  <!-- User Section -->
+  <div class="border-t border-emerald-800 p-2">
+    <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-emerald-800 transition-colors">
+      <div class="w-7 h-7 rounded-full bg-emerald-700 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
+        {{ userInitials }}
+      </div>
+      <div v-if="!collapsed" class="flex-1 min-w-0">
+        <p class="text-xs font-medium text-white truncate">{{ authStore.user?.name || 'User' }}</p>
+        <p class="text-[10px] text-emerald-300 truncate">{{ authStore.user?.email || '' }}</p>
+      </div>
+    </div>
+
+    <div v-if="authStore.isSuperAdmin" class="mt-1">
+      <button
+        @click="goToAdmin"
+        class="w-full flex items-center gap-3 px-2.5 py-1.5 text-xs text-emerald-300 hover:bg-emerald-800 hover:text-white rounded-lg transition-colors"
+        :class="collapsed ? 'justify-center' : ''"
+      >
+        <font-awesome-icon icon="fa-solid fa-shield-halved" class="text-xs" />
+        <span v-if="!collapsed" class="text-xs">Admin Panel</span>
+      </button>
+    </div>
+
+    <button
+      @click="handleLogout"
+      class="w-full mt-0.5 flex items-center gap-3 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-900/30 hover:text-red-200 rounded-lg transition-colors"
+      :class="collapsed ? 'justify-center' : ''"
+    >
+      <font-awesome-icon icon="fa-solid fa-sign-out-alt" class="text-xs" />
+      <span v-if="!collapsed" class="text-xs">Logout</span>
+    </button>
+  </div>
+
+</aside>  
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted, watch, markRaw, nextTick } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
+import { useShopStore } from '@/stores/shop';
+import { useTabStore } from '@/stores/tabs';
+import { useToastStore } from '@/stores/toast';
+import api from '@/api';
+
+// ============================================================
+// COMPONENT IMPORTS
+// ============================================================
+import Dashboard from '@/views/dashboard/Dashboard.vue';
+import POS from '@/views/sales/POS.vue';
+import ProductsList from '@/views/products/List.vue';
+import DamagedItems from '@/views/products/Damaged.vue';
+import ImportProducts from '@/views/products/Import.vue';
+import Customers from '@/views/customers/Index.vue';
+import CustomerReceipts from '@/views/customers/Receipts.vue';
+import Suppliers from '@/views/suppliers/Index.vue';
+import Purchases from '@/views/purchases/List.vue';
+import CreatePurchase from '@/views/purchases/Create.vue';
+import Expenses from '@/views/expenses/Index.vue';
+
+// ✅ Report Imports - Auto Parts
+import DailyCashflowAuto from '@/views/reports/auto-parts/DailyCashflow.vue';
+import ProfitAnalysisAuto from '@/views/reports/auto-parts/ProfitAnalysis.vue';
+import ProgressDashboardAuto from '@/views/reports/auto-parts/ProgressDashboard.vue';
+import BottleneckBreakerAuto from '@/views/reports/auto-parts/BottleneckBreaker.vue';
+
+// ✅ Report Imports - Feed & Fodder
+import DailyCashflowFeed from '@/views/reports/feed-fodder/DailyCashflow.vue';
+import ProfitAnalysisFeed from '@/views/reports/feed-fodder/ProfitAnalysis.vue';
+import ProgressDashboardFeed from '@/views/reports/feed-fodder/ProgressDashboard.vue';
+import BottleneckBreakerFeed from '@/views/reports/feed-fodder/BottleneckBreaker.vue';
+import UnitVariabilityFeed from '@/views/reports/feed-fodder/UnitVariabilityAnalysis.vue';
+
+// Settings
+import GeneralSettings from '@/views/settings/General.vue';
+import Locations from '@/views/settings/Locations.vue';
+import Categories from '@/views/settings/Categories.vue';
+import ExpenseCategoriesSettings from '@/views/settings/ExpenseCategories.vue';
+import Brands from '@/views/settings/Brands.vue';
+
+// ============================================================
+// PROPS & EMITS
+// ============================================================
+const props = defineProps<{
+  shopLogo?: string | null;
+  logoLoading?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: 'toggle'): void;
+  (e: 'logout'): void;
+  (e: 'open-tab', tab: any): void;
+  (e: 'hover-item', item: any, event: MouseEvent): void;
+  (e: 'hover-leave'): void;
+}>();
+
+// ============================================================
+// ROUTER & STORES
+// ============================================================
+const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+const shopStore = useShopStore();
+const tabStore = useTabStore();
+const toastStore = useToastStore();
+const { showToast } = toastStore;
+
+// ============================================================
+// STATE
+// ============================================================
+const collapsed = ref(true);
+const activeParent = ref<string | null>('products');
+const enabledModules = ref<string[]>([]);
+
+// ============================================================
+// COMPUTED – SHOP TYPE
+// ============================================================
+const shopType = computed(() => shopStore.currentShopType || 'auto-parts');
+
+// ============================================================
+// COMPUTED – ACTIVE TAB ID
+// ============================================================
+const activeTabId = computed(() => tabStore.activeTabId);
+
+// ============================================================
+// ✅ REPORTS CHILDREN - All Reports
+// ============================================================
+const reportsChildren = computed(() => {
+  const isAutoParts = shopType.value === 'auto-parts';
+  const isFeedFodder = shopType.value === 'feed-fodder';
+
+  const reports = [];
+
+  // 1. Daily Cashflow
+  reports.push({
+    id: 'report-daily-cashflow',
+    label: 'Daily Cashflow',
+    tabLabel: 'Daily Cashflow Report',
+    icon: 'fa-solid fa-coins',
+    path: isAutoParts 
+      ? '/dashboard/reports/auto-parts/daily-cashflow' 
+      : '/dashboard/reports/feed-fodder/daily-cashflow',
+    component: isAutoParts ? markRaw(DailyCashflowAuto) : markRaw(DailyCashflowFeed),
+  });
+
+  // 2. Profit Analysis
+  reports.push({
+    id: 'report-profit-analysis',
+    label: 'Profit Analysis',
+    tabLabel: 'Profit Analysis Report',
+    icon: 'fa-solid fa-chart-line',
+    path: isAutoParts 
+      ? '/dashboard/reports/auto-parts/profit-analysis' 
+      : '/dashboard/reports/feed-fodder/profit-analysis',
+    component: isAutoParts ? markRaw(ProfitAnalysisAuto) : markRaw(ProfitAnalysisFeed),
+  });
+
+
+  return reports;
+});
+
+// ============================================================
+// PRODUCTS CHILDREN - Conditional based on shop type
+// ============================================================
+const productsChildren = computed(() => {
+  const children = [
+    {
+      id: 'products-list',
+      label: 'List',
+      tabLabel: 'Products List',
+      icon: 'fa-solid fa-list-ul',
+      path: '/dashboard/products',
+      component: markRaw(ProductsList),
+    },
+  ];
+
+  if (shopType.value === 'auto-parts') {
+    children.push({
+      id: 'products-damaged',
+      label: 'Damaged Items',
+      tabLabel: 'Damaged Items',
+      icon: 'fa-solid fa-exclamation-triangle',
+      path: '/dashboard/products/damaged',
+      component: markRaw(DamagedItems),
+    });
+    children.push({
+      id: 'products-import',
+      label: 'Import',
+      tabLabel: 'Import Products',
+      icon: 'fa-solid fa-file-upload',
+      path: '/dashboard/products/import',
+      component: markRaw(ImportProducts),
+    });
+  }
+
+  return children;
+});
+
+// ============================================================
+// SETTINGS CHILDREN - Conditional based on shop type
+// ============================================================
+const settingsChildren = computed(() => {
+  const children = [
+    {
+      id: 'general-settings',
+      label: 'General',
+      tabLabel: 'General Settings',
+      icon: 'fa-solid fa-sliders-h',
+      path: '/dashboard/settings/general',
+      component: markRaw(GeneralSettings),
+    },
+  ];
+
+  if (shopType.value === 'auto-parts') {
+    children.push({
+      id: 'location-settings',
+      label: 'Locations',
+      tabLabel: 'Locations',
+      icon: 'fa-solid fa-location-dot',
+      path: '/dashboard/settings/locations',
+      component: markRaw(Locations),
+    });
+  }
+
+  children.push({
+    id: 'product-categories',
+    label: 'Product Categories',
+    tabLabel: 'Product Categories',
+    icon: 'fa-solid fa-tags',
+    path: '/dashboard/settings/categories/product',
+    component: markRaw(Categories),
+  });
+
+  children.push({
+    id: 'expense-categories',
+    label: 'Expense Categories',
+    tabLabel: 'Expense Categories',
+    icon: 'fa-solid fa-coins',
+    path: '/dashboard/settings/categories/expense',
+    component: markRaw(ExpenseCategoriesSettings),
+  });
+
+  if (shopType.value === 'auto-parts') {
+    children.push({
+      id: 'brand-settings',
+      label: 'Brands',
+      tabLabel: 'Brands',
+      icon: 'fa-solid fa-tag',
+      path: '/dashboard/settings/brands',
+      component: markRaw(Brands),
+    });
+  }
+
+  return children;
+});
+
+// ============================================================
+// ✅ BASE MENU ITEMS
+// ============================================================
+const BASE_MENU_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-grip', path: '/dashboard', component: markRaw(Dashboard) },
+  { id: 'pos', label: 'Point of Sale', icon: 'fa-solid fa-cart-shopping', path: '/dashboard/pos', component: markRaw(POS) },
+  
+  {
+    id: 'products',
+    label: 'Products',
+    icon: 'fa-solid fa-box',
+    children: [],
+  },
+  
+  {
+    id: 'purchases',
+    label: 'Purchases',
+    icon: 'fa-solid fa-cart-plus',
+    children: [
+      { id: 'purchases-list', label: 'Bills List', tabLabel: 'Bills List', icon: 'fa-solid fa-receipt', path: '/dashboard/purchases', component: markRaw(Purchases) },
+      { id: 'purchases-create', label: 'New Purchase', tabLabel: 'New Purchase', icon: 'fa-solid fa-plus-circle', path: '/dashboard/purchases/create', component: markRaw(CreatePurchase) },
+    ]
+  },
+  
+  { id: 'suppliers', label: 'Suppliers', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
+  
+  {
+    id: 'customers',
+    label: 'Customers',
+    icon: 'fa-regular fa-user',
+    children: [
+      { id: 'customers-list', label: 'List', tabLabel: 'Customers List', icon: 'fa-solid fa-list-ul', path: '/dashboard/customers', component: markRaw(Customers) },
+      { id: 'customers-receipts', label: 'Receipts', tabLabel: 'Customer Receipts', icon: 'fa-regular fa-credit-card', path: '/dashboard/customers/receipts', component: markRaw(CustomerReceipts) },
+    ]
+  },
+  
+  { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
+  
+  {
+    id: 'reports',
+    label: 'Reports',
+    icon: 'fa-solid fa-chart-simple',
+    children: [], // ✅ Will be populated by reportsChildren
+  },
+  
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: 'fa-solid fa-gear',
+    children: [],
+  },
+];
+
+const filteredMenuItems = computed(() => {
+  let items = [...BASE_MENU_ITEMS];
+
+  const productsIndex = items.findIndex(item => item.id === 'products');
+  if (productsIndex !== -1) {
+    items[productsIndex] = {
+      ...items[productsIndex],
+      children: productsChildren.value,
+    };
+  }
+
+  const reportsIndex = items.findIndex(item => item.id === 'reports');
+  if (reportsIndex !== -1) {
+    items[reportsIndex] = {
+      ...items[reportsIndex],
+      children: reportsChildren.value,
+    };
+  }
+
+  const settingsIndex = items.findIndex(item => item.id === 'settings');
+  if (settingsIndex !== -1) {
+    items[settingsIndex] = {
+      ...items[settingsIndex],
+      children: settingsChildren.value,
+    };
+  }
+
+  // Super Admin sees everything (bypass all checks)
+  if (authStore.isSuperAdmin) {
+    return items;
+  }
+
+  // For other roles: Check both shop modules AND user permissions
+  return items.filter(item => {
+    // Dashboard is always visible
+    if (item.id === 'dashboard') return true;
+    
+    // Check if module is enabled for this shop
+    const isModuleEnabled = enabledModules.value.includes(item.id);
+    
+    // Check if user has permission for this module
+    const hasUserPermission = hasPermissionForMenuItem(item.id);
+    
+    // For parent items with children
+    if (item.children && item.children.length > 0) {
+      // Filter children that are accessible (shop enabled + user permission)
+      const accessibleChildren = item.children.filter(child => {
+        const isChildEnabled = enabledModules.value.includes(child.id) || 
+                              enabledModules.value.includes(item.id);
+        const hasChildPermission = hasPermissionForMenuItem(child.id);
+        // Special case: products-list should always show if products is accessible
+        if (child.id === 'products-list') {
+          return isChildEnabled && hasChildPermission;
+        }
+        return isChildEnabled && hasChildPermission;
+      });
+      
+      // Show parent if it has any accessible children OR if the parent itself is accessible
+      return isModuleEnabled && hasUserPermission && accessibleChildren.length > 0;
+    }
+    
+    // For leaf items: both conditions must be true
+    return isModuleEnabled && hasUserPermission;
+  });
+});
+
+function hasPermissionForMenuItem(menuId: string): boolean {
+    if (authStore.isSuperAdmin) return true;
+    
+    const user = authStore.user;
+    if (!user) return false;
+    
+    const currentShopId = shopStore.currentShopId;
+    if (!currentShopId) return false;
+    
+    const shopAssignment = user.shop_assignments?.find(
+        (assignment: any) => assignment.shop_id === currentShopId
+    );
+    
+    if (!shopAssignment) return false;
+    
+    const permissions = shopAssignment.role?.permissions;
+    if (!permissions) return false;
+    
+    const permissionMap: Record<string, string> = {
+        'dashboard': 'dashboard.view',
+        'pos': 'sales.view',
+        'products': 'products.view',
+        'products-list': 'products.view',
+        'products-damaged': 'damaged-items.view',
+        'products-import': 'products.create',
+        'purchases': 'purchases.view',
+        'purchases-list': 'purchases.view',
+        'purchases-create': 'purchases.create',
+        'suppliers': 'suppliers.view',
+        'customers': 'customers.view',
+        'customers-list': 'customers.view',
+        'customers-receipts': 'customer-receipts.view',
+        'expenses': 'expenses.view',
+        'reports': 'reports.view',
+        'report-daily-cashflow': 'reports.view',
+        'report-profit-analysis': 'reports.view',
+        'settings': 'settings.view',
+        'general-settings': 'settings.view',
+        'location-settings': 'settings.view',
+        'product-categories': 'settings.view',
+        'expense-categories': 'settings.view',
+        'brand-settings': 'settings.view',
+    };
+    
+    const requiredPermission = permissionMap[menuId];
+    if (!requiredPermission) return false;
+    
+    const permissionSlugs = permissions.map((p: any) => p.slug);
+    return permissionSlugs.includes(requiredPermission);
+}
+// ============================================================
+// USER INITIALS
+// ============================================================
+const userInitials = computed(() => {
+  const name = authStore.user?.name || '';
+  const parts = name.split(' ');
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.substring(0, 2).toUpperCase();
+});
+
+// ============================================================
+// LOAD ENABLED MODULES
+// ============================================================
+function loadEnabledModules() {
+  const shopId = shopStore.currentShopId;
+  if (!shopId) {
+    enabledModules.value = ['dashboard', 'pos', 'products', 'customers', 'suppliers', 'purchases', 'expenses', 'transactions', 'reports', 'settings'];
+    return;
+  }
+
+  const saved = localStorage.getItem(`shop_modules_${shopId}`);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      // Ensure purchases and expenses are included if not present
+      if (!parsed.includes('purchases')) {
+        parsed.push('purchases');
+      }
+      if (!parsed.includes('expenses')) {
+        parsed.push('expenses');
+      }
+      enabledModules.value = parsed;
+    } catch (e) {
+      enabledModules.value = ['dashboard', 'pos', 'products', 'customers', 'suppliers', 'purchases', 'expenses', 'transactions', 'reports', 'settings'];
+    }
+  } else {
+    enabledModules.value = ['dashboard', 'pos', 'products', 'customers', 'suppliers', 'purchases', 'expenses', 'transactions', 'reports', 'settings'];
+  }
+}
+// ============================================================
+// SIDEBAR METHODS
+// ============================================================
+function toggleSidebar() {
+  collapsed.value = !collapsed.value;
+  emit('toggle');
+}
+
+function goToAdmin() {
+  router.push('/admin');
+}
+
+function handleMenuClick(item: any) {
+  if (item.children && item.children.length > 0) {
+    if (activeParent.value === item.id) {
+      activeParent.value = null;
+    } else {
+      activeParent.value = item.id;
+      const hasActiveChild = item.children.some((child: any) =>
+        tabStore.tabs.find((t: any) => t.id === child.id)
+      );
+      if (!hasActiveChild && item.children.length > 0) {
+        openTab(item.children[0]);
+      }
+    }
+  } else {
+    activeParent.value = null;
+    openTab(item);
+  }
+}
+
+function openTab(item: any) {
+  emit('open-tab', item);
+}
+
+function handleItemHover(item: any, event: MouseEvent) {
+  if (item.children && item.children.length > 0) {
+    emit('hover-item', item, event);
+  } else {
+    emit('hover-leave');
+  }
+}
+
+function handleNavLeave() {
+  emit('hover-leave');
+}
+
+function handleLogout() {
+  emit('logout');
+}
+
+// ============================================================
+// WATCHERS & LIFECYCLE
+// ============================================================
+watch(() => shopStore.currentShopId, () => {
+  loadEnabledModules();
+});
+
+onMounted(() => {
+  loadEnabledModules();
+});
+
+defineExpose({
+  toggleSidebar,
+  collapsed,
+});
+
+</script>
+
+<style scoped>
+aside { z-index: 20; }
+</style>
