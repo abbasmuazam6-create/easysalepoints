@@ -78,19 +78,6 @@ const visibleCards = computed(() => {
       show: true
     },
     {
-      key: 'profit',
-      icon: '↗',
-      iconBg: '#ecfdf5',
-      label: 'Today Profit',
-      value: formatCurrencyFull(props.stats.today.profit),
-      // Shows exact today's conversion profit margin
-      trend: `${calculatePercentage(props.stats.today.profit, props.stats.today.sales)} Margin`,
-      trendClass: props.stats.today.profit >= 0 ? 'positive' : 'negative',
-      footerLabel: 'Mo. Margin',
-      footerValue: calculatePercentage(props.stats.monthly.profit, props.stats.monthly.sales),
-      show: isAdmin || isManager
-    },
-    {
       key: 'expenses',
       icon: '↓',
       iconBg: '#fef2f2',
@@ -103,6 +90,20 @@ const visibleCards = computed(() => {
       footerValue: props.stats.monthly.expense_percentage + '%',
       show: isAdmin || isManager
     },
+        {
+      key: 'profit',
+      icon: '↗',
+      iconBg: '#ecfdf5',
+      label: 'Today Cash',
+      value: formatCurrencyFull(props.stats.today.profit),
+      // Shows exact today's conversion profit margin
+      trend: `${calculatePercentage(props.stats.today.profit, props.stats.today.sales)} Margin`,
+      trendClass: props.stats.today.profit >= 0 ? 'positive' : 'negative',
+      footerLabel: 'Mo. Margin',
+      footerValue: calculatePercentage(props.stats.monthly.profit, props.stats.monthly.sales),
+      show: isAdmin || isManager
+    },
+
     {
       key: 'receivables',
       icon: '◷',

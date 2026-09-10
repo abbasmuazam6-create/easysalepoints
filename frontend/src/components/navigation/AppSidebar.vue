@@ -326,7 +326,7 @@ const settingsChildren = computed(() => {
 // ✅ BASE MENU ITEMS
 // ============================================================
 const BASE_MENU_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-grip', path: '/dashboard', component: markRaw(Dashboard) },
+  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(Dashboard) },
   { id: 'pos', label: 'Point of Sale', icon: 'fa-solid fa-cart-shopping', path: '/dashboard/pos', component: markRaw(POS) },
   
   {
@@ -568,13 +568,9 @@ function openTab(item: any) {
 }
 
 function handleItemHover(item: any, event: MouseEvent) {
-  if (item.children && item.children.length > 0) {
-    emit('hover-item', item, event);
-  } else {
-    emit('hover-leave');
-  }
+  // ✅ Emit for ALL items (children or leaf)
+  emit('hover-item', item, event);
 }
-
 function handleNavLeave() {
   emit('hover-leave');
 }

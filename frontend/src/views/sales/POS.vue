@@ -11,7 +11,6 @@
       <div class="top-bar-right">
         <button class="btn-outline" @click="refresh">🔄</button>
         <button v-if="shopType === 'auto-parts' && !isEdit" class="btn-held" @click="openHeldSales">📋 Held</button>
-        <button v-if="!isEdit" class="btn-quick" @click="resetSale">📄 New</button>
       </div>
     </div>
 
@@ -210,6 +209,7 @@ import { useSaleStore } from '@/stores/sale';
 import { useCustomerReceiptStore } from '@/stores/customerReceipts';
 import { useShopStore } from '@/stores/shop';
 import { useToastStore } from '@/stores/toast';
+import { useTabStore } from '@/stores/tabs';
 import AppModal from '@/components/common/AppModal.vue';
 import ConfirmModal from '@/components/common/ConfirmModal.vue';
 import CustomerSelect from './components/CustomerSelect.vue';
@@ -254,6 +254,7 @@ const receiptStore = useCustomerReceiptStore();
 const shopStore = useShopStore();
 const toastStore = useToastStore();
 const { showToast } = toastStore;
+const tabStore = useTabStore();
 
 // ============================================================
 // STATE
@@ -551,7 +552,6 @@ function refresh() {
 
 function resetSale() {
   if (cart.value.length > 0) {
-    if (!confirm('Clear cart?')) return;
   }
   cart.value = [];
   expenses.value = [];
@@ -845,22 +845,25 @@ async function submitSale(print: boolean) {
       showToast('Sale completed!', 'success');
     }
 
-    saleData.value = result;
+saleData.value = result;
 
-    // ✅ If embedded mode, emit saved event and close
-    if (props.embedded) {
-      emit('saved', result);
-      emit('close');
-      return;
-    }
+// ✅ If embedded mode, emit saved event and close
+if (props.embedded) {
+  emit('saved', result);
+  emit('close');
+  return;
+}
 
-    // ✅ If print is true and NOT edit mode, show receipt modal
-    if (print && !isEdit.value) {
-      showReceipt.value = true;
-    } else {
-      resetSale();
-      router.push('/dashboard');
-    }
+// ✅ If print is true and NOT edit mode, show receipt modal
+if (print && !isEdit.value) {
+  showReceipt.value = true;
+} else {
+  // ✅ Close the POS tab after successful save/update
+  const tabId = isEdit.value ? 'pos-edit' : 'pos';
+  tabStore.removeTab(tabId);
+  resetSale();
+  router.push('/dashboard');
+}
   } catch (error: any) {
     const message = error.response?.data?.message || error.message || 'Failed to complete sale';
     showToast(message, 'error');
@@ -875,9 +878,9 @@ async function submitSale(print: boolean) {
 function closeReceipt() {
   showReceipt.value = false;
   resetSale();
+  // ✅ Tab already closed — just navigate to dashboard
   router.push('/dashboard');
 }
-
 function handlePrint() {
   setTimeout(() => {
     window.print();

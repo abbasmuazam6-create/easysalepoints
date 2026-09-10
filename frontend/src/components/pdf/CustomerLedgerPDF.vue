@@ -47,20 +47,19 @@
       <!-- =========================
            DATE FILTER BAR (SCREEN ONLY / HELD FOR PRINT)
       ========================== -->
-<!-- Date Filter Bar -->
-<div class="filter-bar no-print">
-  <div class="filter-group">
-    <label>Start Date</label>
-    <input type="date" v-model="startDate" @change="emitFilterChange" />
-  </div>
+      <div class="filter-bar no-print">
+        <div class="filter-group">
+          <label>Start Date</label>
+          <input type="date" v-model="startDate" @change="emitFilterChange" />
+        </div>
 
-  <div class="filter-group">
-    <label>End Date</label>
-    <input type="date" v-model="endDate" @change="emitFilterChange" />
-  </div>
+        <div class="filter-group">
+          <label>End Date</label>
+          <input type="date" v-model="endDate" @change="emitFilterChange" />
+        </div>
 
-  <button @click="emitFilterChange" class="btn-filter">Apply Filter</button>
-</div>
+        <button @click="emitFilterChange" class="btn-filter">Apply Filter</button>
+      </div>
 
       <!-- =========================
            CUSTOMER / BILLING
@@ -148,7 +147,7 @@
                 {{ String(index + 1).padStart(2, '0') }}
               </td>
 
-              <td>
+              <td class="date-cell">
                 {{ formatDate(item.date || item.transaction_date || item.created_at) }}
               </td>
 
@@ -158,15 +157,15 @@
                 </div>
               </td>
 
-              <td class="right">
+              <td class="right amount-cell">
                 {{ getDebit(item) > 0 ? formatCurrency(getDebit(item)) : '-' }}
               </td>
 
-              <td class="right">
+              <td class="right amount-cell">
                 {{ getCredit(item) > 0 ? formatCurrency(getCredit(item)) : '-' }}
               </td>
 
-              <td class="right amount-cell" :class="{ 'balance-due': Number(item.balance || item.running_balance || 0) > 0 }">
+              <td class="right amount-cell balance-col" :class="{ 'balance-due': Number(item.balance || item.running_balance || 0) > 0 }">
                 {{ formatCurrency(item.balance ?? item.running_balance) }}
               </td>
 
@@ -610,7 +609,7 @@ defineExpose({
 
 
 /* =========================================================
-   TABLE
+   TABLE (SIMPLIFIED & COMPACTED)
 ========================================================= */
 
 .items-section {
@@ -621,7 +620,7 @@ defineExpose({
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 8.5px;
+  font-size: 8px;
 }
 
 .items-table thead {
@@ -629,67 +628,100 @@ defineExpose({
 }
 
 .items-table th {
-  height: 29px;
-  padding: 7px 7px;
-  background: #172d44;
+  height: 24px;
+  padding: 5px 6px;
+  background: #111111;
   color: #ffffff;
-  border: 1px solid #172d44;
-  font-size: 7px;
+  border: 1px solid #111111;
+  font-size: 6.5px;
   font-weight: 800;
-  letter-spacing: .8px;
+  letter-spacing: .6px;
   text-align: left;
+  text-transform: uppercase;
 }
 
 .items-table td {
-  padding: 8px 7px;
-  border-left: 1px solid #dce2e8;
-  border-right: 1px solid #dce2e8;
-  border-bottom: 1px solid #dce2e8;
-  color: #273644;
+  padding: 5px 6px;
+  border-bottom: 1px solid #d0d0d0;
+  color: #222222;
   vertical-align: middle;
-  line-height: 1.3;
+  line-height: 1.25;
+  font-size: 8px;
+}
+
+/* Remove vertical borders for cleaner look */
+.items-table td:first-child {
+  border-left: 1px solid #d0d0d0;
+}
+
+.items-table td:last-child {
+  border-right: 1px solid #d0d0d0;
 }
 
 .items-table tbody tr:nth-child(even) td {
-  background: #fafbfc;
+  background: #f5f5f5;
 }
 
 .items-table tbody tr {
   page-break-inside: avoid;
 }
 
+.items-table tbody tr:last-child td {
+  border-bottom: 1px solid #111111;
+}
+
+/* Column widths */
 .col-no { width: 6%; }
-.col-date { width: 16%; }
-.col-desc { width: 44%; }
+.col-date { width: 15%; }
+.col-desc { width: 45%; }
 .col-amount { width: 11.33%; }
 
 .center { text-align: center !important; }
 .right { text-align: right !important; }
 
 .item-number {
-  font-size: 7px;
+  font-size: 6.5px;
   font-weight: 700;
-  color: #7b8793 !important;
+  color: #555555 !important;
+}
+
+.date-cell {
+  font-size: 7.5px;
+  color: #444444;
+  white-space: nowrap;
 }
 
 .product-name {
   font-weight: 600;
-  color: #1d2d3e;
+  color: #111111;
 }
 
 .amount-cell {
   font-weight: 700;
-  color: #172d44 !important;
+  color: #111111 !important;
+  font-size: 7.5px;
+}
+
+.balance-col {
+  background: #f0f0f0 !important;
+  font-weight: 800;
+}
+
+.items-table tbody tr:nth-child(even) .balance-col {
+  background: #e8e8e8 !important;
 }
 
 .balance-due {
-  color: #dc2626 !important;
+  color: #111111 !important;
+  font-weight: 900;
 }
 
 .empty-row {
-  height: 55px;
+  height: 45px;
   text-align: center;
-  color: #8995a0 !important;
+  color: #777777 !important;
+  font-style: italic;
+  font-size: 8px;
 }
 
 
@@ -702,7 +734,7 @@ defineExpose({
   justify-content: space-between;
   align-items: flex-start;
   gap: 18px;
-  margin-top: 17px;
+  margin-top: 14px;
 }
 
 .notes-area {
@@ -711,8 +743,8 @@ defineExpose({
 }
 
 .notes-box {
-  border-left: 3px solid #d4dce4;
-  padding: 8px 10px;
+  border-left: 3px solid #cccccc;
+  padding: 6px 9px;
   margin-bottom: 10px;
 }
 
@@ -720,20 +752,20 @@ defineExpose({
   font-size: 7px;
   font-weight: 800;
   letter-spacing: 1.2px;
-  color: #71808d;
-  margin-bottom: 5px;
+  color: #666666;
+  margin-bottom: 4px;
 }
 
 .notes-text {
   font-size: 8px;
-  line-height: 1.5;
-  color: #4e5c69;
+  line-height: 1.4;
+  color: #444444;
 }
 
 .totals-area {
   width: 78mm;
-  border: 1px solid #d5dde5;
-  padding: 10px 11px;
+  border: 1px solid #c0c0c0;
+  padding: 9px 10px;
   background: #ffffff;
 }
 
@@ -742,23 +774,23 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   gap: 15px;
-  min-height: 19px;
-  font-size: 8.5px;
+  min-height: 18px;
+  font-size: 8px;
 }
 
 .total-row span {
-  color: #65727f;
+  color: #555555;
 }
 
 .total-row strong {
-  color: #1d2d3e;
+  color: #111111;
   font-weight: 700;
   text-align: right;
 }
 
 .total-divider {
-  border-top: 1px solid #ccd5dd;
-  margin: 7px 0;
+  border-top: 1px solid #bbbbbb;
+  margin: 6px 0;
 }
 
 .grand-total {
@@ -766,31 +798,31 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 9px 9px;
-  margin: 2px 0 2px;
-  background: #edf5fa;
-  border-left: 4px solid #2389c9;
+  padding: 8px 8px;
+  margin: 2px 0;
+  background: #e8e8e8;
+  border-left: 4px solid #111111;
 }
 
 .grand-total span {
   display: block;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 900;
-  letter-spacing: .7px;
-  color: #172d44;
+  letter-spacing: .6px;
+  color: #111111;
 }
 
 .grand-total small {
   display: block;
-  font-size: 6.5px;
-  margin-top: 2px;
-  color: #6d7a86;
+  font-size: 6px;
+  margin-top: 1px;
+  color: #666666;
 }
 
 .grand-total strong {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
-  color: #172d44;
+  color: #111111;
   white-space: nowrap;
 }
 
@@ -804,9 +836,9 @@ defineExpose({
   grid-template-columns: 1.3fr 1fr 1.3fr;
   align-items: end;
   gap: 15px;
-  margin-top: 19px;
-  padding-top: 10px;
-  border-top: 1px solid #d5dde4;
+  margin-top: 16px;
+  padding-top: 9px;
+  border-top: 1px solid #c0c0c0;
 }
 
 .footer-left {
@@ -817,13 +849,13 @@ defineExpose({
   font-size: 8px;
   font-weight: 900;
   letter-spacing: .5px;
-  color: #24384c;
+  color: #222222;
   text-transform: uppercase;
 }
 
 .footer-contact {
   font-size: 6.5px;
-  color: #788490;
+  color: #666666;
   margin-top: 3px;
   word-break: break-word;
 }
@@ -833,7 +865,7 @@ defineExpose({
   font-size: 6.5px;
   font-weight: 800;
   letter-spacing: 1.2px;
-  color: #667480;
+  color: #555555;
 }
 
 .footer-right {
@@ -843,21 +875,21 @@ defineExpose({
 .signature-line {
   width: 35mm;
   margin-left: auto;
-  border-top: 1px solid #7e8b96;
+  border-top: 1px solid #666666;
   margin-bottom: 3px;
 }
 
 .footer-right span {
   font-size: 5.5px;
   letter-spacing: 1px;
-  color: #7a8792;
+  color: #666666;
 }
 
 .generated-note {
   margin-top: 8px;
   text-align: center;
   font-size: 5.5px;
-  color: #9aa4ad;
+  color: #888888;
   letter-spacing: .3px;
 }
 
@@ -942,23 +974,62 @@ defineExpose({
     color: #111111;
   }
 
+  /* Table header - solid black */
   .items-table th {
-    background: #222222 !important;
-    border-color: #222222 !important;
+    background: #111111 !important;
+    border-color: #111111 !important;
+    color: #ffffff !important;
   }
 
+  /* Table cells - clean borders */
+  .items-table td {
+    border-color: #999999 !important;
+    color: #111111 !important;
+    background: #ffffff !important;
+  }
+
+  .items-table tbody tr:nth-child(even) td {
+    background: #f2f2f2 !important;
+  }
+
+  .balance-col {
+    background: #e8e8e8 !important;
+  }
+
+  .items-table tbody tr:nth-child(even) .balance-col {
+    background: #dddddd !important;
+  }
+
+  .balance-due {
+    color: #111111 !important;
+  }
+
+  /* Other elements */
   .brand-accent,
   .header-rule span {
-    background: #222222 !important;
+    background: #111111 !important;
   }
 
   .billing-section {
-    border-left-color: #222222 !important;
+    border-left-color: #111111 !important;
+    background: #ffffff !important;
   }
 
   .grand-total {
-    background: #eeeeee !important;
-    border-left-color: #222222 !important;
+    background: #e0e0e0 !important;
+    border-left-color: #111111 !important;
+  }
+
+  .totals-area {
+    border-color: #999999 !important;
+  }
+
+  .invoice-footer {
+    border-top-color: #999999 !important;
+  }
+
+  .notes-box {
+    border-left-color: #999999 !important;
   }
 }
 

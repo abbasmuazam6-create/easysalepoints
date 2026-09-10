@@ -21,7 +21,7 @@
       @hover-leave="handleHoverLeave"
     />
 
-<!-- Child Menu -->
+<!-- Child Menu (for items with children) -->
 <div
   v-if="hoveredItem && hoveredItem.children && hoveredItem.children.length > 0"
   class="child-menu-container fixed z-[100]"
@@ -48,6 +48,18 @@
   </div>
 </div>
 
+<!-- Tooltip (for items without children) -->
+<div
+  v-if="hoveredItem && (!hoveredItem.children || hoveredItem.children.length === 0)"
+  class="tooltip-container fixed z-[100]"
+  :style="childMenuStyle"
+  @mouseenter="handleChildEnter"
+  @mouseleave="handleChildLeave"
+>
+  <div class="bg-emerald-800 text-white rounded-lg shadow-xl border border-emerald-700 px-3 py-1.5">
+    <span class="text-xs font-medium text-white whitespace-nowrap">{{ hoveredItem.label }}</span>
+  </div>
+</div>
     <!-- Main Content -->
     <div class="flex-1 flex flex-col overflow-hidden">
       <!-- Top Bar -->

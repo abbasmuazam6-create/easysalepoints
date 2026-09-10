@@ -163,20 +163,20 @@
               </td>
 
               <!-- Qty only for normal shops -->
-              <td v-if="!isFodder" class="center">
+              <td v-if="!isFodder" class="center qty-cell">
                 {{ formatQuantity(item.quantity) }}
               </td>
 
               <!-- Fodder quantities with unit formatted -->
-              <td v-if="isFodder" class="center">
+              <td v-if="isFodder" class="center qty-cell">
                 {{ formatUnitQuantity(item, 1) }}
               </td>
 
-              <td v-if="isFodder" class="center">
+              <td v-if="isFodder" class="center qty-cell">
                 {{ formatUnitQuantity(item, 2) }}
               </td>
 
-              <td class="right">
+              <td class="right price-cell">
                 {{ formatCurrency(item.unit_price) }}
               </td>
 
@@ -548,11 +548,10 @@ defineExpose({
   width: 100%;
   background: #eef2f6;
   padding: 24px;
-  font-family:
-    Arial,
-    Helvetica,
-    sans-serif;
+  font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   color: #17202a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .invoice {
@@ -595,72 +594,52 @@ defineExpose({
 
 .brand-kicker {
   font-size: 8px;
-  font-weight: 700;
-
+  font-weight: 600;
   letter-spacing: 2.5px;
-
   color: #667382;
-
   margin-bottom: 7px;
+  text-transform: uppercase;
 }
 
 .brand-name {
   display: inline-flex;
   flex-direction: column;
-
   max-width: 125mm;
 }
 
 .brand-primary {
-  font-size: 29px;
+  font-size: 28px;
   line-height: 1;
-
-  font-weight: 900;
-
-  letter-spacing: -1.2px;
-
+  font-weight: 800;
+  letter-spacing: -0.8px;
   text-transform: uppercase;
-
   color: #15283d;
-
   word-break: break-word;
 }
 
 .brand-accent {
   width: 48px;
   height: 4px;
-
   margin-top: 7px;
-
   background: #2389c9;
-
   border-radius: 1px;
 }
 
 .brand-details {
   display: flex;
   flex-wrap: wrap;
-
   gap: 4px 13px;
-
   margin-top: 9px;
-
   max-width: 125mm;
-
   font-size: 9px;
   line-height: 1.5;
-
   color: #596674;
 }
-
-/* =========================================================
-   SHOP ADDRESS - LARGER & MAIN
-========================================================= */
 
 .shop-address-main {
   display: block;
   width: 100%;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: #15283d;
   line-height: 1.5;
@@ -673,75 +652,22 @@ defineExpose({
 
 .invoice-heading {
   width: 61mm;
-
   text-align: right;
 }
 
 .invoice-label {
   font-size: 18px;
-
-  font-weight: 900;
-
+  font-weight: 800;
   letter-spacing: 2px;
-
   line-height: 1;
-
   color: #172d44;
 }
 
 .invoice-number {
   margin-top: 6px;
-
   font-size: 11px;
-
-  font-weight: 700;
-
+  font-weight: 600;
   color: #2389c9;
-}
-
-.invoice-meta {
-  margin-top: 15px;
-
-  display: grid;
-
-  grid-template-columns:
-    repeat(3, 1fr);
-
-  gap: 8px;
-
-  border-top: 1px solid #d9e0e7;
-
-  padding-top: 9px;
-}
-
-.invoice-meta div {
-  min-width: 0;
-}
-
-.invoice-meta span {
-  display: block;
-
-  font-size: 6.5px;
-
-  font-weight: 700;
-
-  letter-spacing: .9px;
-
-  color: #788593;
-
-  margin-bottom: 3px;
-}
-
-.invoice-meta strong {
-  display: block;
-
-  font-size: 7.5px;
-
-  line-height: 1.25;
-
-  color: #1d2b39;
-
-  word-break: break-word;
 }
 
 
@@ -751,24 +677,17 @@ defineExpose({
 
 .header-rule {
   height: 8px;
-
   margin-top: 13px;
   margin-bottom: 14px;
-
   border-top: 1px solid #cfd8e1;
-
   position: relative;
 }
 
 .header-rule span {
   display: block;
-
   width: 48px;
-
   height: 3px;
-
   margin-top: -2px;
-
   background: #2389c9;
 }
 
@@ -779,19 +698,12 @@ defineExpose({
 
 .billing-section {
   display: flex;
-
   justify-content: space-between;
-
   gap: 20px;
-
   padding: 11px 13px;
-
   border: 1px solid #d8e0e7;
-
   border-left: 4px solid #2389c9;
-
   margin-bottom: 16px;
-
   background: #fafbfd;
 }
 
@@ -801,51 +713,37 @@ defineExpose({
 
 .section-label {
   font-size: 7px;
-
-  font-weight: 800;
-
+  font-weight: 700;
   letter-spacing: 1.5px;
-
   color: #71808e;
-
   margin-bottom: 5px;
+  text-transform: uppercase;
 }
 
 .customer-name {
   font-size: 13px;
-
-  font-weight: 800;
-
+  font-weight: 700;
   color: #172b40;
-
   margin-bottom: 4px;
 }
 
 .customer-detail {
   font-size: 8.5px;
-
   line-height: 1.45;
-
   color: #596774;
 }
 
 .document-info {
   width: 68mm;
-
   border-left: 1px solid #d8e0e7;
-
   padding-left: 13px;
 }
 
 .info-row {
   display: flex;
-
   justify-content: space-between;
-
   gap: 15px;
-
   padding: 2.5px 0;
-
   font-size: 8px;
 }
 
@@ -855,13 +753,13 @@ defineExpose({
 
 .info-row strong {
   color: #1d2d3e;
-
   text-align: right;
+  font-weight: 600;
 }
 
 
 /* =========================================================
-   TABLE
+   TABLE (SIMPLIFIED & COMPACTED)
 ========================================================= */
 
 .items-section {
@@ -870,12 +768,9 @@ defineExpose({
 
 .items-table {
   width: 100%;
-
   border-collapse: collapse;
-
   table-layout: fixed;
-
-  font-size: 8.5px;
+  font-size: 8px;
 }
 
 .items-table thead {
@@ -883,108 +778,93 @@ defineExpose({
 }
 
 .items-table th {
-  height: 29px;
-
-  padding: 7px 7px;
-
-  background: #172d44;
-
+  height: 24px;
+  padding: 5px 6px;
+  background: #111111;
   color: #ffffff;
-
-  border: 1px solid #172d44;
-
-  font-size: 7px;
-
-  font-weight: 800;
-
-  letter-spacing: .8px;
-
+  border: 1px solid #111111;
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: .6px;
   text-align: left;
+  text-transform: uppercase;
 }
 
 .items-table td {
-  padding: 8px 7px;
-
-  border-left: 1px solid #dce2e8;
-  border-right: 1px solid #dce2e8;
-
-  border-bottom: 1px solid #dce2e8;
-
-  color: #273644;
-
+  padding: 5px 6px;
+  border-bottom: 1px solid #d0d0d0;
+  color: #222222;
   vertical-align: middle;
+  line-height: 1.25;
+  font-size: 8px;
+}
 
-  line-height: 1.3;
+/* Remove vertical borders for cleaner look */
+.items-table td:first-child {
+  border-left: 1px solid #d0d0d0;
+}
+
+.items-table td:last-child {
+  border-right: 1px solid #d0d0d0;
 }
 
 .items-table tbody tr:nth-child(even) td {
-  background: #fafbfc;
+  background: #f5f5f5;
 }
 
 .items-table tbody tr {
   page-break-inside: avoid;
 }
 
-.col-no {
-  width: 7%;
+.items-table tbody tr:last-child td {
+  border-bottom: 1px solid #111111;
 }
 
-.col-description {
-  width: 39%;
-}
+.col-no { width: 7%; }
+.col-description { width: 39%; }
+.col-qty { width: 12%; }
+.col-small { width: 11%; }
+.col-price { width: 14%; }
+.col-total { width: 17%; }
 
-/* Normal shop */
-.col-qty {
-  width: 12%;
-}
-
-/* Fodder shop */
-.col-small {
-  width: 11%;
-}
-
-.col-price {
-  width: 14%;
-}
-
-.col-total {
-  width: 17%;
-}
-
-.center {
-  text-align: center !important;
-}
-
-.right {
-  text-align: right !important;
-}
+.center { text-align: center !important; }
+.right { text-align: right !important; }
 
 .item-number {
-  font-size: 7px;
-
-  font-weight: 700;
-
-  color: #7b8793 !important;
+  font-size: 6.5px;
+  font-weight: 600;
+  color: #555555 !important;
 }
 
 .product-name {
   font-weight: 600;
+  color: #111111;
+}
 
-  color: #1d2d3e;
+.qty-cell {
+  font-size: 7.5px;
+  font-weight: 600;
+  color: #333333;
+}
+
+.price-cell {
+  font-size: 7.5px;
+  font-weight: 500;
+  color: #333333;
 }
 
 .amount-cell {
   font-weight: 700;
-
-  color: #172d44 !important;
+  color: #111111 !important;
+  font-size: 7.5px;
 }
 
 .empty-row {
-  height: 55px;
-
+  height: 45px;
   text-align: center;
-
-  color: #8995a0 !important;
+  color: #777777 !important;
+  font-style: italic;
+  font-size: 8px;
 }
 
 
@@ -994,57 +874,36 @@ defineExpose({
 
 .bottom-section {
   display: flex;
-
   justify-content: space-between;
-
   align-items: flex-start;
-
   gap: 18px;
-
-  margin-top: 17px;
+  margin-top: 14px;
 }
 
 .notes-area {
   flex: 1;
-
   min-width: 0;
 }
 
-.notes-box,
-.terms-box {
-  border-left: 3px solid #d4dce4;
-
-  padding: 8px 10px;
-
+.notes-box {
+  border-left: 3px solid #cccccc;
+  padding: 6px 9px;
   margin-bottom: 10px;
 }
 
-.notes-title,
-.terms-title {
+.notes-title {
   font-size: 7px;
-
-  font-weight: 800;
-
-  letter-spacing: 1.2px;
-
-  color: #71808d;
-
-  margin-bottom: 5px;
-}
-
-.notes-text,
-.status-message {
-  font-size: 8px;
-
-  line-height: 1.5;
-
-  color: #4e5c69;
-}
-
-.paid-message {
   font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #666666;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
 
-  color: #1e526e;
+.notes-text {
+  font-size: 8px;
+  line-height: 1.4;
+  color: #444444;
 }
 
 
@@ -1054,11 +913,8 @@ defineExpose({
 
 .totals-area {
   width: 78mm;
-
-  border: 1px solid #d5dde5;
-
-  padding: 10px 11px;
-
+  border: 1px solid #c0c0c0;
+  padding: 9px 10px;
   background: #ffffff;
 }
 
@@ -1066,42 +922,34 @@ defineExpose({
 .payment-row,
 .balance-row {
   display: flex;
-
   justify-content: space-between;
-
   align-items: center;
-
   gap: 15px;
-
-  min-height: 19px;
-
-  font-size: 8.5px;
+  min-height: 18px;
+  font-size: 8px;
 }
 
 .total-row span,
 .payment-row span,
 .balance-row span {
-  color: #65727f;
+  color: #555555;
 }
 
 .total-row strong,
 .payment-row strong,
 .balance-row strong {
-  color: #1d2d3e;
-
-  font-weight: 700;
-
+  color: #111111;
+  font-weight: 600;
   text-align: right;
 }
 
 .discount strong {
-  color: #596774;
+  color: #555555;
 }
 
 .total-divider {
-  border-top: 1px solid #ccd5dd;
-
-  margin: 7px 0;
+  border-top: 1px solid #bbbbbb;
+  margin: 6px 0;
 }
 
 
@@ -1109,81 +957,60 @@ defineExpose({
 
 .grand-total {
   display: flex;
-
   justify-content: space-between;
-
   align-items: center;
-
   gap: 12px;
-
-  padding: 9px 9px;
-
-  margin: 2px 0 8px;
-
-  background: #edf5fa;
-
-  border-left: 4px solid #2389c9;
+  padding: 8px 8px;
+  margin: 2px 0 6px;
+  background: #e8e8e8;
+  border-left: 4px solid #111111;
 }
 
 .grand-total span {
   display: block;
-
-  font-size: 8px;
-
-  font-weight: 900;
-
-  letter-spacing: .7px;
-
-  color: #172d44;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: .6px;
+  color: #111111;
 }
 
 .grand-total small {
   display: block;
-
-  font-size: 6.5px;
-
-  margin-top: 2px;
-
-  color: #6d7a86;
+  font-size: 6px;
+  margin-top: 1px;
+  color: #666666;
 }
 
 .grand-total strong {
-  font-size: 15px;
-
-  font-weight: 900;
-
-  color: #172d44;
-
+  font-size: 14px;
+  font-weight: 800;
+  color: #111111;
   white-space: nowrap;
 }
 
 .payment-row {
-  padding: 4px 0;
+  padding: 3px 0;
 }
 
 .balance-row {
-  margin-top: 4px;
-
-  padding: 7px 8px;
-
-  background: #f5f6f7;
-
-  border: 1px solid #d8dfe5;
+  margin-top: 3px;
+  padding: 6px 7px;
+  background: #f2f2f2;
+  border: 1px solid #cccccc;
 }
 
 .balance-row strong {
-  font-weight: 900;
+  font-weight: 800;
 }
 
 .balance-clear {
-  background: #eef6f9;
-
-  border-color: #b9d2dc;
+  background: #e8e8e8;
+  border-color: #999999;
 }
 
 .balance-clear span,
 .balance-clear strong {
-  color: #1b566d;
+  color: #111111;
 }
 
 
@@ -1193,69 +1020,50 @@ defineExpose({
 
 .paid-stamp {
   position: absolute;
-
   right: 92mm;
-
   bottom: 43mm;
-
   width: 49mm;
   height: 20mm;
-
   transform: rotate(-7deg);
-
-  border: 2px solid #237b9e;
-
+  border: 2px solid #444444;
   padding: 3px;
-
   pointer-events: none;
-
-  opacity: .88;
+  opacity: .85;
 }
 
 .stamp-inner {
   width: 100%;
   height: 100%;
-
-  border: 1px solid #237b9e;
-
+  border: 1px solid #444444;
   display: flex;
-
   flex-direction: column;
-
   justify-content: center;
-
   align-items: center;
-
   text-align: center;
 }
 
 .stamp-check {
   position: absolute;
-
   left: 6px;
   top: 3px;
-
   font-size: 10px;
-
   font-weight: 900;
+  color: #111111;
 }
 
 .stamp-main {
   font-size: 8px;
-
-  font-weight: 900;
-
+  font-weight: 800;
   letter-spacing: 1px;
+  color: #111111;
 }
 
 .stamp-sub {
   margin-top: 2px;
-
   font-size: 6.5px;
-
-  font-weight: 800;
-
+  font-weight: 700;
   letter-spacing: 1.5px;
+  color: #111111;
 }
 
 
@@ -1265,18 +1073,12 @@ defineExpose({
 
 .invoice-footer {
   display: grid;
-
   grid-template-columns: 1.3fr 1fr 1.3fr;
-
   align-items: end;
-
   gap: 15px;
-
-  margin-top: 19px;
-
-  padding-top: 10px;
-
-  border-top: 1px solid #d5dde4;
+  margin-top: 16px;
+  padding-top: 9px;
+  border-top: 1px solid #c0c0c0;
 }
 
 .footer-left {
@@ -1285,36 +1087,25 @@ defineExpose({
 
 .footer-brand {
   font-size: 8px;
-
-  font-weight: 900;
-
+  font-weight: 800;
   letter-spacing: .5px;
-
-  color: #24384c;
-
+  color: #222222;
   text-transform: uppercase;
 }
 
 .footer-contact {
   font-size: 6.5px;
-
-  color: #788490;
-
+  color: #666666;
   margin-top: 3px;
-
   word-break: break-word;
 }
 
 .footer-center {
   text-align: center;
-
   font-size: 6.5px;
-
-  font-weight: 800;
-
+  font-weight: 700;
   letter-spacing: 1.2px;
-
-  color: #667480;
+  color: #555555;
 }
 
 .footer-right {
@@ -1323,31 +1114,22 @@ defineExpose({
 
 .signature-line {
   width: 35mm;
-
   margin-left: auto;
-
-  border-top: 1px solid #7e8b96;
-
+  border-top: 1px solid #666666;
   margin-bottom: 3px;
 }
 
 .footer-right span {
   font-size: 5.5px;
-
   letter-spacing: 1px;
-
-  color: #7a8792;
+  color: #666666;
 }
 
 .generated-note {
   margin-top: 8px;
-
   text-align: center;
-
   font-size: 5.5px;
-
-  color: #9aa4ad;
-
+  color: #888888;
   letter-spacing: .3px;
 }
 
@@ -1380,10 +1162,8 @@ defineExpose({
   body {
     width: 210mm;
     min-height: 297mm;
-
     margin: 0;
     padding: 0;
-
     background: #ffffff !important;
   }
 
@@ -1394,23 +1174,17 @@ defineExpose({
 
   .invoice-page {
     width: 210mm;
-
     margin: 0;
     padding: 0;
-
     background: #ffffff !important;
   }
 
   .invoice {
     width: 210mm;
     min-height: 297mm;
-
     margin: 0;
-
     box-shadow: none !important;
-
     overflow: visible;
-
     background: #ffffff !important;
   }
 
@@ -1442,27 +1216,44 @@ defineExpose({
   }
 
   .items-table th {
-    background: #222222 !important;
-    border-color: #222222 !important;
+    background: #111111 !important;
+    border-color: #111111 !important;
+    color: #ffffff !important;
+  }
+
+  .items-table td {
+    border-color: #999999 !important;
+    color: #111111 !important;
+    background: #ffffff !important;
+  }
+
+  .items-table tbody tr:nth-child(even) td {
+    background: #f2f2f2 !important;
   }
 
   .brand-accent,
   .header-rule span {
-    background: #222222 !important;
+    background: #111111 !important;
   }
 
   .billing-section {
-    border-left-color: #222222 !important;
+    border-left-color: #111111 !important;
+    background: #ffffff !important;
   }
 
   .grand-total {
-    background: #eeeeee !important;
-    border-left-color: #222222 !important;
+    background: #e0e0e0 !important;
+    border-left-color: #111111 !important;
+  }
+
+  .balance-row {
+    background: #f2f2f2 !important;
+    border-color: #999999 !important;
   }
 
   .balance-clear {
-    background: #eeeeee !important;
-    border-color: #777777 !important;
+    background: #e8e8e8 !important;
+    border-color: #999999 !important;
   }
 
   .paid-stamp {
@@ -1476,7 +1267,7 @@ defineExpose({
   .stamp-check,
   .stamp-main,
   .stamp-sub {
-    color: #222222 !important;
+    color: #111111 !important;
   }
 }
 

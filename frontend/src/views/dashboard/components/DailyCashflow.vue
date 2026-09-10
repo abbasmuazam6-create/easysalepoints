@@ -28,11 +28,28 @@
           <td colspan="5" class="empty-state">No data available</td>
         </tr>
       </tbody>
+      <tfoot v-if="data.length > 0">
+        <tr>
+          <td><strong>Total</strong></td>
+          <td class="right"><strong>{{ formatCurrency(totalSales) }}</strong></td>
+          <td class="right"><strong>{{ formatCurrency(totalExpenses) }}</strong></td>
+          <td class="right" :class="totalNet >= 0 ? 'positive' : 'negative'">
+            <strong>{{ formatCurrency(totalNet) }}</strong>
+          </td>
+          <td>
+            <span class="status-badge" :class="totalNet >= 0 ? 'profit' : 'loss'">
+              {{ totalNet >= 0 ? 'Profit' : 'Loss' }}
+            </span>
+          </td>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+
 const props = defineProps<{
   data: Array<{
     date: string;
@@ -42,6 +59,18 @@ const props = defineProps<{
     status: string;
   }>;
 }>();
+
+const totalSales = computed(() => {
+  return props.data.reduce((sum, row) => sum + (row.sales || 0), 0);
+});
+
+const totalExpenses = computed(() => {
+  return props.data.reduce((sum, row) => sum + (row.expenses || 0), 0);
+});
+
+const totalNet = computed(() => {
+  return props.data.reduce((sum, row) => sum + (row.net || 0), 0);
+});
 
 function formatDate(date: string) {
   const d = new Date(date);
@@ -55,16 +84,47 @@ function formatCurrency(value: number) {
 
 <style scoped>
 .cashflow-table {
+  height: 220px;
+  overflow-y: auto;
   overflow-x: auto;
+  position: relative;
+}
+
+.cashflow-table::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.cashflow-table::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.cashflow-table::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.cashflow-table::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 10px;
 }
 
+/* ===== STICKY HEADER ===== */
 thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+}
+
+thead tr {
   background: #f8fafc;
 }
 
@@ -77,16 +137,30 @@ th {
   text-transform: uppercase;
   letter-spacing: 0.3px;
   border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
 }
 
+/* ===== STICKY FOOTER ===== */
+tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #f8fafc;
+}
+
+tfoot td {
+  padding: 6px 10px;
+  border-top: 2px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* ===== BODY ===== */
 td {
   padding: 5px 10px;
   border-bottom: 1px solid #f1f5f9;
   color: #334155;
-}
-
-tr:last-child td {
-  border-bottom: none;
+  background: #ffffff;
 }
 
 .right {
@@ -125,5 +199,6 @@ tr:last-child td {
   text-align: center;
   color: #94a3b8;
   padding: 16px 0;
+  background: #ffffff;
 }
 </style>
