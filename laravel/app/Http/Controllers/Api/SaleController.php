@@ -27,8 +27,8 @@ class SaleController extends Controller
             }
 
             $query = Sale::where('shop_id', $shop->id)
-                ->with(['customer', 'items.product'])
-                ->withCount('items');
+    ->with(['customer', 'items.product.category'])
+    ->withCount('items');
 
             if ($request->search) {
                 $search = $request->search;
@@ -724,9 +724,10 @@ public function store(Request $request)
             'message' => 'Sale completed successfully',
 
             'data' => $sale->load([
-                'customer',
-                'items.product'
-            ]),
+    'customer',
+    'items.product.category',
+]),
+
         ], 201);
 
     } catch (\Exception $e) {
@@ -849,7 +850,7 @@ public function hold(Request $request)
         return response()->json([
             'success' => true,
             'message' => 'Sale held successfully',
-            'data' => $sale->load(['customer', 'items.product']),
+            'data' => $sale->load(['customer', 'items.product.category']),
         ], 201);
 
     } catch (\Exception $e) {
@@ -873,7 +874,7 @@ public function getHeldSales(Request $request)
         // ✅ Get sales with status 'hold'
         $heldSales = Sale::where('shop_id', $shop->id)
             ->where('status', 'hold')
-            ->with(['customer', 'items.product'])
+            ->with(['customer', 'items.product.category'])
             ->orderByDesc('created_at')
             ->get();
 
