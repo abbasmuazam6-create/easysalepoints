@@ -56,37 +56,20 @@ export const useDashboardStore = defineStore('dashboard', () => {
                 requestParams.shop_id = shopStore.currentShopId;
             }
 
-            console.log('🔍 [DASHBOARD STORE] fetchDashboard request params:', requestParams);
 
             const response = await api.get('/dashboard', { params: requestParams });
 
-            console.log('🔍 [DASHBOARD STORE] API Response success:', response.data.success);
-            console.log('🔍 [DASHBOARD STORE] Full Response:', response.data);
 
             if (response.data.success) {
                 const data = response.data.data;
                 
-                // ✅ DEBUG: Log the data structure
-                console.log('🔍 [DASHBOARD STORE] Data received:', {
-                    meta: data.meta,
-                    stats: data.stats,
-                    charts: data.charts,
-                    tables: data.tables,
-                });
                 
-                console.log('🔍 [DASHBOARD STORE] Shop IDs from API:', data.meta?.shop_ids);
-                console.log('🔍 [DASHBOARD STORE] Shop count:', data.meta?.shop_count);
-                console.log('🔍 [DASHBOARD STORE] Monthly Sales:', data.stats?.monthly?.sales);
-                console.log('🔍 [DASHBOARD STORE] Monthly Expenses:', data.stats?.monthly?.expenses);
-                console.log('🔍 [DASHBOARD STORE] Monthly Profit:', data.stats?.monthly?.profit);
 
                 // ✅ Update state
                 stats.value = data.stats;
                 charts.value = data.charts;
                 tables.value = data.tables;
                 
-                console.log('🔍 [DASHBOARD STORE] Stats updated:', stats.value);
-                console.log('🔍 [DASHBOARD STORE] Monthly Sales after update:', stats.value.monthly.sales);
                 
                 return data;
             } else {
@@ -106,13 +89,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
         to_date?: string;
     } = {}) {
         try {
-            console.log('🔍 [DASHBOARD STORE] fetchShopComparison params:', params);
             const response = await api.get('/dashboard/shop-comparison', { params });
-            console.log('🔍 [DASHBOARD STORE] Shop Comparison Response:', response.data);
             
             if (response.data.success) {
                 shopComparison.value = response.data.data;
-                console.log('🔍 [DASHBOARD STORE] Shop Comparison updated:', shopComparison.value);
                 return response.data.data;
             }
         } catch (error) {

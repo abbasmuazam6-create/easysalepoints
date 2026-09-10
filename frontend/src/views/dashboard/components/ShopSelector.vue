@@ -74,7 +74,6 @@ const searchQuery = ref('');
 const tempSelectedIds = ref<number[]>([]);
 const dropdownRef = ref<HTMLElement | null>(null);
 
-console.log('ShopSelector props.shops:', props.shops);
 
 function getFirstWord(address: string): string {
   if (!address) return '';
@@ -85,7 +84,6 @@ function getFirstWord(address: string): string {
 const filteredShops = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
   const activeShops = props.shops.filter(shop => shop.is_active !== false);
-  console.log('Filtered shops:', activeShops);
   if (!query) return activeShops;
   return activeShops.filter(shop =>
     shop.name.toLowerCase().includes(query)
@@ -115,9 +113,7 @@ const allSelected = computed({
 });
 
 function toggleDropdown() {
-  console.log('toggleDropdown called, isOpen:', isOpen.value);
   if (props.shops.length === 0) {
-    console.log('No shops available');
     return;
   }
   if (isOpen.value) {
@@ -128,13 +124,11 @@ function toggleDropdown() {
 }
 
 function openDropdown() {
-  console.log('Opening dropdown');
   tempSelectedIds.value = [...props.selectedIds];
   isOpen.value = true;
 }
 
 function closeDropdown() {
-  console.log('Closing dropdown');
   isOpen.value = false;
 }
 
@@ -152,7 +146,6 @@ function toggleShop(shopId: number) {
 }
 
 function applySelection() {
-  console.log('Applying selection:', tempSelectedIds.value);
   emit('update:selectedIds', tempSelectedIds.value);
   emit('change', tempSelectedIds.value);
   closeDropdown();
@@ -177,7 +170,6 @@ watch(() => props.selectedIds, (newVal) => {
 }, { immediate: true });
 
 watch(() => props.shops, (newVal) => {
-  console.log('Shops updated in ShopSelector:', newVal);
 }, { immediate: true });
 </script>
 <style scoped>

@@ -341,8 +341,6 @@ async function loadDashboard() {
       shop_ids: shopIds.join(','),
     };
 
-    console.log('🔍 Dashboard loading combined data for shops:', shopIds);
-    console.log('🔍 (Main dropdown shop is ignored for dashboard)');
 
     // ✅ Fetch combined dashboard data
     await dashboardStore.fetchDashboard(params);
@@ -366,7 +364,6 @@ async function loadDashboard() {
 // ✅ SHOP SELECTOR CHANGE - ONLY UPDATES DASHBOARD
 // ============================================================
 function onShopChange(ids: number[]) {
-  console.log('🔍 Dashboard shop selector changed:', ids);
   selectedShopIds.value = ids;
   
   // ✅ Just reload dashboard with new selection
@@ -429,7 +426,6 @@ async function deleteDemand(id: number) {
 
 // ✅ Only watch dashboard selector changes
 watch(() => selectedShopIds.value, (newIds) => {
-  console.log('🔍 Dashboard selected shops changed:', newIds);
 }, { deep: true });
 
 // ✅ DO NOT watch shopStore.currentShopId - it should not affect dashboard
@@ -446,7 +442,6 @@ onMounted(async () => {
   // ✅ Select ALL available shops by default
   if (selectedShopIds.value.length === 0 && availableShops.value.length > 0) {
     selectedShopIds.value = availableShops.value.map(s => s.id);
-    console.log('🔍 Dashboard: All shops selected by default:', selectedShopIds.value);
   }
   
   // Load dashboard (will use selectedShopIds, not main dropdown)
