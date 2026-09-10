@@ -73,11 +73,10 @@
         <span class="type-badge">{{ item.shop_type?.name || '-' }}</span>
       </template>
 
-      <!-- Custom: Email -->
-      <template #col-email="{ item }">
-        <span class="email-text">{{ item.email || '-' }}</span>
-      </template>
-
+<!-- Custom: Address -->
+<template #col-address="{ item }">
+  <span class="address-text">{{ item.address || '-' }}</span>
+</template>
       <!-- Custom: Phone -->
       <template #col-phone="{ item }">
         <span class="phone-text">{{ item.phone || '-' }}</span>
@@ -371,16 +370,15 @@ const filterFields = computed(() => {
 // ============================================================
 const columns = computed(() => {
   return [
-    { key: 'name', label: 'Name', width: '20%' },
-    { key: 'type', label: 'Type', width: '12%' },
-    { key: 'email', label: 'Email', width: '18%' },
+    { key: 'name', label: 'Name', width: '18%' },
+    { key: 'type', label: 'Type', width: '10%' },
+    { key: 'address', label: 'Address', width: '22%' },
     { key: 'phone', label: 'Phone', width: '12%' },
     { key: 'users', label: 'Users', width: '8%', align: 'center' },
     { key: 'status', label: 'Status', width: '10%', align: 'center' },
     { key: 'actions', label: 'Actions', width: '20%' },
   ];
 });
-
 // ============================================================
 // COMPUTED
 // ============================================================
@@ -714,11 +712,10 @@ onMounted(async () => {
   font-weight: 500;
 }
 
-.email-text, .phone-text {
+.address-text, .phone-text {
   color: #4b5563;
   font-size: 12px;
 }
-
 .users-count {
   display: inline-block;
   background: #dbeafe;
