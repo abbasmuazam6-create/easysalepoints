@@ -40,7 +40,10 @@ return [
 
         'public' => [
             'driver' => 'local',
-            'root' => storage_path('app/public'),
+            // Normally symlinked into the document root as public_html/storage.
+            // On hosts where symlink() is disabled, point this straight at
+            // public_html/storage instead via FILESYSTEM_PUBLIC_ROOT.
+            'root' => env('FILESYSTEM_PUBLIC_ROOT', storage_path('app/public')),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,

@@ -33,9 +33,9 @@ class SaleController extends Controller
             if ($request->search) {
                 $search = $request->search;
                 $query->where(function ($q) use ($search) {
-                    $q->where('invoice_number', 'ILIKE', "%{$search}%")
+                    $q->whereLike('invoice_number', "%{$search}%")
                         ->orWhereHas('customer', function ($sq) use ($search) {
-                            $sq->where('name', 'ILIKE', "%{$search}%");
+                            $sq->whereLike('name', "%{$search}%");
                         });
                 });
             }

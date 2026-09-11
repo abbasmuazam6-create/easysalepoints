@@ -36,9 +36,9 @@ class PurchaseController extends Controller
             if ($request->search) {
                 $search = $request->search;
                 $query->where(function ($q) use ($search) {
-                    $q->where('purchase_order_number', 'ILIKE', "%{$search}%")
+                    $q->whereLike('purchase_order_number', "%{$search}%")
                         ->orWhereHas('supplier', function ($sq) use ($search) {
-                            $sq->where('name', 'ILIKE', "%{$search}%");
+                            $sq->whereLike('name', "%{$search}%");
                         });
                 });
             }
