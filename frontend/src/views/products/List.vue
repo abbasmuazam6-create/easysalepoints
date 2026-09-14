@@ -665,7 +665,6 @@ function closeAddModal() {
 // Just refresh the list and show success
 async function saveAddProduct(product: any) {
   try {
-    console.log('🟢 Product created, refreshing list:', product);
     
     // ✅ Product already created - just refresh the list
     await loadProducts();
@@ -927,7 +926,6 @@ async function restoreProduct(product: any) {
 // ============================================================
 watch(() => shopType.value, () => loadProducts());
 watch(displayProducts, (newVal) => {
-  console.log('🔄 displayProducts changed:', newVal.length);
 }, { deep: true });
 
 onMounted(async () => {

@@ -301,7 +301,7 @@ async function loadCustomers() {
   loading.value = true;
   try {
     const response = await api.get('/customers', {
-      params: { active_only: true, limit: 100 }
+      params: { active_only: 1, limit: 100 }
     });
 
     if (response.data.success) {

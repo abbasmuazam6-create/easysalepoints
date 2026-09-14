@@ -70,13 +70,6 @@ const currentShopRole = computed(() => {
     const role = shopAssignment?.role?.slug || null;
     
     // ✅ DEBUG - Remove after testing
-    console.log('🔍 currentShopRole debug:', {
-        userId: user.id,
-        shopId: currentShopId.value,
-        shopAssignments: user.shop_assignments,
-        foundAssignment: shopAssignment,
-        role: role
-    });
     
     return role;
 });
@@ -151,9 +144,9 @@ const currentShopName = computed(() => {
                 shops.value = response.data.data || [];
                 fetched.value = true;
 
-                const savedShopId = localStorage.getItem('currentShopId');
-                const isSuperAdmin = localStorage.getItem('isSuperAdmin') === 'true';
-                const assignedIds = JSON.parse(localStorage.getItem('assignedShopIds') || '[]');
+                const savedShopId = sessionStorage.getItem('currentShopId');
+                const isSuperAdmin = sessionStorage.getItem('isSuperAdmin') === 'true';
+                const assignedIds = JSON.parse(sessionStorage.getItem('assignedShopIds') || '[]');
 
 
                 // ✅ Determine which shops the user can see
@@ -173,7 +166,7 @@ const currentShopName = computed(() => {
                 }
 
                 if (currentShopId.value) {
-                    localStorage.setItem('currentShopId', String(currentShopId.value));
+                    sessionStorage.setItem('currentShopId', String(currentShopId.value));
                 }
 
             }
@@ -204,7 +197,7 @@ const currentShopName = computed(() => {
         }
 
         currentShopId.value = shopId;
-        localStorage.setItem('currentShopId', String(shopId));
+        sessionStorage.setItem('currentShopId', String(shopId));
 
         // ✅ Reload so every store/component re-fetches under the new X-Shop-Id header
         window.location.reload();
@@ -230,7 +223,8 @@ const currentShopName = computed(() => {
         error.value = null;
         fetched.value = false;
         searchQuery.value = '';
-        localStorage.removeItem('currentShopId');
+        sessionStorage.removeItem('currentShopId');
+        sessionStorage.removeItem('isSuperAdmin');
     }
 
     return {

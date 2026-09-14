@@ -607,7 +607,6 @@ async function loadReceipts() {
     if (filters.value.to_date) params.to_date = filters.value.to_date;
     params.per_page = perPage.value;
 
-    console.log('🔄 Loading receipts with params:', params);
 
     if (showDeleted.value) {
       await receiptStore.fetchReceiptsWithDeleted(params);

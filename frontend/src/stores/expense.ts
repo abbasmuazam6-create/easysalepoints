@@ -149,7 +149,6 @@ async function fetchExpensesWithDeleted(params?: any) {
         loading.value = true;
         error.value = null;
         try {
-            console.log('📦 createExpenses received:', JSON.stringify(data, null, 2));
             
             // ✅ If data is an array, loop through and send each
             if (Array.isArray(data)) {
@@ -165,7 +164,6 @@ async function fetchExpensesWithDeleted(params?: any) {
                         shop_id: shopStore.currentShopId,
                     };
                     
-                    console.log('📦 Sending payload:', JSON.stringify(payload, null, 2));
                     
                     const response = await api.post('/expenses', payload);
                     results.push(response.data);
@@ -183,7 +181,6 @@ async function fetchExpensesWithDeleted(params?: any) {
                     shop_id: shopStore.currentShopId,
                 };
                 
-                console.log('📦 Sending payload:', JSON.stringify(payload, null, 2));
                 
                 const response = await api.post('/expenses', payload);
                 const result = response.data;

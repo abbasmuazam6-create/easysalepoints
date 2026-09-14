@@ -31,7 +31,7 @@ function getCsrfTokenFromCookie(): string {
 
 api.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('token');
+        const token = sessionStorage.getItem('token');
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
@@ -84,10 +84,10 @@ api.interceptors.response.use(
 
         if (error.response?.status === 401) {
             console.error('Unauthorized. Please login again.');
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            localStorage.removeItem('isSuperAdmin');
-            localStorage.removeItem('isExecutive');
+            sessionStorage.removeItem('token');
+            sessionStorage.removeItem('user');
+            sessionStorage.removeItem('isSuperAdmin');
+            sessionStorage .removeItem('isExecutive');
             window.location.href = '/';
         }
 

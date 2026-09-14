@@ -340,7 +340,7 @@ async function loadSuppliers() {
     const response = await api.get('/suppliers', {
       params: { 
         shop_id: shopId,
-        active_only: true, 
+        active_only: 1, 
         limit: 100 
       },
     });

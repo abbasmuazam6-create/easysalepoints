@@ -32,9 +32,10 @@ class CustomerController extends Controller
                 $query->search($request->search);
             }
 
-            if ($request->active_only !== null && $request->active_only !== '') {
-                $query->where('is_active', $request->active_only);
-            }
+if ($request->active_only !== null && $request->active_only !== '') {
+    $active = filter_var($request->active_only, FILTER_VALIDATE_BOOLEAN);
+    $query->where('is_active', $active ? 1 : 0);
+}
 
             if ($request->with_trashed) {
                 $query->withTrashed();

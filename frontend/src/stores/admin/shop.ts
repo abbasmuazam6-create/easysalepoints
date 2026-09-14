@@ -13,7 +13,6 @@ export const useAdminShopStore = defineStore('adminShop', () => {
     error.value = null;
     try {
       const response = await adminApi.getShops(params);
-      console.log('📥 Fetch shops response:', response.data);
       
       const result = response.data;
       
@@ -30,8 +29,6 @@ export const useAdminShopStore = defineStore('adminShop', () => {
           per_page: result.data.per_page || 20,
         };
         
-        console.log('✅ Shops loaded:', shops.value.length);
-        console.log('📊 Pagination:', pagination.value);
       } else {
         console.warn('⚠️ Unexpected response format:', result);
         shops.value = [];
@@ -52,7 +49,6 @@ export const useAdminShopStore = defineStore('adminShop', () => {
     error.value = null;
     try {
       const response = await adminApi.getShop(id);
-      console.log('📥 Fetch shop response:', response.data);
       
       const shopData = response.data?.data || response.data;
       return shopData;
@@ -117,10 +113,8 @@ async function updateShop(id: number, data: any) {
     loading.value = true;
     error.value = null;
     try {
-      console.log(`🗑️ Deleting shop ${id}`);
       
       const response = await adminApi.deleteShop(id);
-      console.log('✅ Delete response:', response.data);
       
       shops.value = shops.value.filter(s => s.id !== id);
       pagination.value.total -= 1;
@@ -139,10 +133,8 @@ async function updateShop(id: number, data: any) {
     loading.value = true;
     error.value = null;
     try {
-      console.log(`🔄 Toggling shop ${id}`);
       
       const response = await adminApi.toggleShopStatus(id);
-      console.log('✅ Toggle response:', response.data);
       
       // ✅ Update local state
       const shop = shops.value.find(s => s.id === id);

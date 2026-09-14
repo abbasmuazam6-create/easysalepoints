@@ -1,11 +1,11 @@
 <template>
   <div class="daily-cashflow-report">
-    <div class="report-header">
-      <h2>💵 Daily Cashflow Report</h2>
-      <p>Feed & Fodder Shop</p>
-    </div>
+    <!-- Ambient Background Elements -->
+    <div class="ambient-glow glow-1"></div>
+    <div class="ambient-glow glow-2"></div>
 
     <ReportFilterBar
+      class="custom-filter-bar"
       :show-shop-filter="false"
       :show-category-filter="true"
       :categories="categories"
@@ -15,47 +15,64 @@
     />
 
     <div v-if="loading" class="loading-state">
-      <div class="spinner"></div>
-      <span>Loading cashflow data...</span>
+      <div class="spinner-wrapper">
+        <div class="spinner"></div>
+        <div class="spinner-ring"></div>
+      </div>
+      <span>Crunching your harvest metrics...</span>
     </div>
 
     <template v-else>
-      <ReportSummaryCards :cards="kpiCards" />
+      <ReportSummaryCards :cards="kpiCards" class="custom-kpi-grid" />
 
       <div class="charts-row">
         <div class="chart-card">
-          <h4>Sales vs Expenses</h4>
-          <ReportCharts
-            type="bar"
-            :data="barChartData"
-            :options="barChartOptions"
-          />
+          <div class="chart-header">
+            <h4>Sales vs Expenses</h4>
+            <span class="chart-pill">Comparison</span>
+          </div>
+          <div class="chart-container">
+            <ReportCharts
+              type="bar"
+              :data="barChartData"
+              :options="barChartOptions"
+            />
+          </div>
         </div>
         <div class="chart-card">
-          <h4>Cashflow Trend</h4>
-          <ReportCharts
-            type="line"
-            :data="lineChartData"
-            :options="lineChartOptions"
-          />
+          <div class="chart-header">
+            <h4>Cashflow Trend</h4>
+            <span class="chart-pill trend">Net Flow</span>
+          </div>
+          <div class="chart-container">
+            <ReportCharts
+              type="line"
+              :data="lineChartData"
+              :options="lineChartOptions"
+            />
+          </div>
         </div>
       </div>
 
-      <ReportTable
-        :data="tableData"
-        :columns="tableColumns"
-        title="Daily Cashflow Details"
-        :per-page="20"
-        :totals="tableTotals"
-      />
+      <div class="table-wrapper-card compact-table">
+        <ReportTable
+          :data="tableData"
+          :columns="tableColumns"
+          title="Daily Ledger Details"
+          :per-page="20"
+          :totals="tableTotals"
+        />
+      </div>
 
-      <ReportExport
-        :report-data="tableData"
-        :report-title="'Daily Cashflow'"
-        @export-pdf="exportPDF"
-        @export-excel="exportExcel"
-        @print="printReport"
-      />
+      <div class="export-dock">
+        <ReportExport
+          :report-data="tableData"
+          :report-title="'Daily Cashflow'"
+          @export-pdf="exportPDF"
+          @export-excel="exportExcel"
+          @print="printReport"
+        />
+      </div>
     </template>
   </div>
 </template>
@@ -75,21 +92,12 @@ import dayjs from 'dayjs';
 const shopStore = useShopStore();
 const reportStore = useReportStore();
 
-// ============================================================
-// STATE
-// ============================================================
 const categories = ref([]);
 
-// ============================================================
-// COMPUTED - Store Data
-// ============================================================
 const loading = computed(() => reportStore.loading);
 const cashflowData = computed(() => reportStore.cashflowData);
 const cashflowSummary = computed(() => reportStore.cashflowSummary);
 
-// ============================================================
-// KPI CARDS
-// ============================================================
 const kpiCards = computed(() => {
   const summary = cashflowSummary.value || {
     totalSales: 0,
@@ -122,9 +130,6 @@ const kpiCards = computed(() => {
   ];
 });
 
-// ============================================================
-// TABLE CONFIG
-// ============================================================
 const tableColumns = [
   { key: 'date', label: 'Date' },
   { key: 'sales', label: 'Sales (Rs)', align: 'right', format: formatNumber },
@@ -135,33 +140,21 @@ const tableColumns = [
 
 const tableData = computed(() => {
   if (!cashflowData.value || cashflowData.value.length === 0) return [];
-  
-  return cashflowData.value.map((item) => ({
-    ...item,
-  }));
+  return cashflowData.value.map((item) => ({ ...item }));
 });
 
-// ✅ Calculate table totals
 const tableTotals = computed(() => {
   const data = tableData.value;
   if (!data || data.length === 0) return {};
   
-  const totalSales = data.reduce((sum, row) => sum + (Number(row.sales) || 0), 0);
-  const totalExpenses = data.reduce((sum, row) => sum + (Number(row.expenses) || 0), 0);
-  const totalNet = data.reduce((sum, row) => sum + (Number(row.net) || 0), 0);
-  const totalCumulative = data.length > 0 ? Number(data[data.length - 1]?.cumulative) || 0 : 0;
-  
   return {
-    sales: totalSales,
-    expenses: totalExpenses,
-    net: totalNet,
-    cumulative: totalCumulative,
+    sales: data.reduce((sum, row) => sum + (Number(row.sales) || 0), 0),
+    expenses: data.reduce((sum, row) => sum + (Number(row.expenses) || 0), 0),
+    net: data.reduce((sum, row) => sum + (Number(row.net) || 0), 0),
+    cumulative: data.length > 0 ? Number(data[data.length - 1]?.cumulative) || 0 : 0,
   };
 });
 
-// ============================================================
-// CHART DATA
-// ============================================================
 const barChartData = computed(() => {
   if (!cashflowData.value || cashflowData.value.length === 0) {
     return { labels: [], datasets: [] };
@@ -177,16 +170,16 @@ const barChartData = computed(() => {
       {
         label: 'Sales',
         data: sales,
-        backgroundColor: '#059669',
-        borderColor: '#047857',
-        borderWidth: 1,
+        backgroundColor: '#10B981',
+        borderRadius: 4,
+        borderSkipped: false,
       },
       {
         label: 'Expenses',
         data: expenses,
-        backgroundColor: '#dc2626',
-        borderColor: '#b91c1c',
-        borderWidth: 1,
+        backgroundColor: '#F43F5E',
+        borderRadius: 4,
+        borderSkipped: false,
       },
     ],
   };
@@ -194,10 +187,23 @@ const barChartData = computed(() => {
 
 const barChartOptions = {
   responsive: true,
-  maintainAspectRatio: true,
+  maintainAspectRatio: false,
   plugins: {
-    legend: { position: 'top' },
+    legend: { 
+      position: 'top', 
+      labels: { boxWidth: 10, font: { size: 10, family: 'inherit', weight: '500' } } 
+    },
   },
+  scales: {
+    x: { 
+      grid: { display: false },
+      ticks: { font: { size: 9 } }
+    },
+    y: { 
+      grid: { color: '#F3F4F6' },
+      ticks: { font: { size: 9 } }
+    }
+  }
 };
 
 const lineChartData = computed(() => {
@@ -214,11 +220,13 @@ const lineChartData = computed(() => {
       {
         label: 'Net Cashflow',
         data: net,
-        borderColor: '#8b5cf6',
-        backgroundColor: 'rgba(139, 92, 246, 0.1)',
+        borderColor: '#6366F1',
+        backgroundColor: 'rgba(99, 102, 241, 0.08)',
         fill: true,
-        tension: 0.4,
-        pointBackgroundColor: net.map((v: number) => v >= 0 ? '#059669' : '#dc2626'),
+        tension: 0.35,
+        borderWidth: 2,
+        pointRadius: 2,
+        pointBackgroundColor: net.map((v: number) => v >= 0 ? '#10B981' : '#F43F5E'),
       },
     ],
   };
@@ -226,15 +234,25 @@ const lineChartData = computed(() => {
 
 const lineChartOptions = {
   responsive: true,
-  maintainAspectRatio: true,
+  maintainAspectRatio: false,
   plugins: {
-    legend: { position: 'top' },
+    legend: { 
+      position: 'top', 
+      labels: { boxWidth: 10, font: { size: 10, family: 'inherit', weight: '500' } } 
+    },
   },
+  scales: {
+    x: { 
+      grid: { display: false },
+      ticks: { font: { size: 9 } }
+    },
+    y: { 
+      grid: { color: '#F3F4F6' },
+      ticks: { font: { size: 9 } }
+    }
+  }
 };
 
-// ============================================================
-// METHODS
-// ============================================================
 function formatNumber(value: any): string {
   const num = Number(value);
   if (isNaN(num) || num === 0) return '0';
@@ -246,7 +264,6 @@ async function fetchData() {
   if (!shopId) return;
 
   const filters = reportStore.cashflowFilters;
-
   await reportStore.fetchDailyCashflow({
     shop_id: shopId,
     from_date: filters.fromDate,
@@ -290,13 +307,8 @@ function resetFilters() {
 
 function exportPDF() {}
 function exportExcel() {}
-function printReport() {
-  window.print();
-}
+function printReport() { window.print(); }
 
-// ============================================================
-// LIFECYCLE
-// ============================================================
 onMounted(() => {
   loadCategories();
   fetchData();
@@ -305,23 +317,30 @@ onMounted(() => {
 
 <style scoped>
 .daily-cashflow-report {
+  position: relative;
   padding: 16px;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  min-height: 100vh;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
 }
 
-.report-header {
-  margin-bottom: 16px;
+.ambient-glow {
+  position: absolute;
+  width: 350px;
+  height: 350px;
+  border-radius: 50%;
+  filter: blur(80px);
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.4;
 }
+.glow-1 { top: -100px; right: -50px; background: rgba(16, 185, 129, 0.15); }
+.glow-2 { bottom: 10%; left: -100px; background: rgba(99, 102, 241, 0.12); }
 
-.report-header h2 {
-  font-size: 20px;
-  margin: 0 0 4px 0;
-  color: #1f2937;
-}
-
-.report-header p {
-  font-size: 14px;
-  color: #6b7280;
-  margin: 0;
+.custom-filter-bar, .custom-kpi-grid, .charts-row, .table-wrapper-card, .export-dock {
+  position: relative;
+  z-index: 1;
 }
 
 .charts-row {
@@ -331,18 +350,76 @@ onMounted(() => {
   margin: 16px 0;
 }
 
-.chart-card {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 16px;
+.chart-card, .table-wrapper-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
 }
 
 .chart-card h4 {
-  margin: 0 0 12px 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.chart-pill {
+  font-size: 10px;
   font-weight: 600;
-  color: #1f2937;
+  color: #059669;
+  background: #ecfdf5;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.chart-pill.trend {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+
+/* Force smaller footprint for chart elements */
+.chart-container {
+  height: 220px;
+  position: relative;
+}
+
+/* Compact Table Layout & Typography */
+.compact-table :deep(table) {
+  font-size: 11px !important;
+}
+
+.compact-table :deep(th) {
+  font-size: 11px !important;
+  padding: 6px 8px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+}
+
+.compact-table :deep(td) {
+  font-size: 11px !important;
+  padding: 5px 8px !important;
+  color: #334155 !important;
+}
+
+.compact-table :deep(.card-title), 
+.compact-table :deep(h3), 
+.compact-table :deep(h4) {
+  font-size: 13px !important;
+  margin-bottom: 8px !important;
+}
+
+.table-wrapper-card {
+  margin-bottom: 16px;
 }
 
 .loading-state {
@@ -351,17 +428,26 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: #6b7280;
+  color: #64748b;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.spinner-wrapper {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
 }
 
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #e5e7eb;
-  border-top-color: #059669;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 2px solid #e2e8f0;
+  border-top-color: #10b981;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  margin-bottom: 12px;
+  animation: spin 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite;
 }
 
 @keyframes spin {
@@ -372,11 +458,18 @@ onMounted(() => {
   .charts-row {
     grid-template-columns: 1fr;
   }
+  .daily-cashflow-report {
+    padding: 10px;
+  }
 }
 
 @media print {
   .daily-cashflow-report {
+    background: white;
     padding: 0;
+  }
+  .ambient-glow {
+    display: none;
   }
 }
 </style>
