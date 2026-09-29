@@ -243,10 +243,10 @@ public function ledger(Request $request, $id)
             $rawDate = $payment->payment_date ?? $payment->created_at;
             $paymentDate = $rawDate ? \Illuminate\Support\Carbon::parse($rawDate)->format('Y-m-d') : null;
 
-            $description = $payment->payable_id || $payment->purchase_id
-                ? 'Payment for Purchase #' . ($payment->payable_id ?? $payment->purchase_id)
-                : 'Payment Out: ' . ($payment->notes ?? 'Direct Payment');
-
+$description = $payment->payable_id || $payment->purchase_id
+    ? 'Payment for Purchase #' . ($payment->payable_id ?? $payment->purchase_id)
+    : 'Payment Out: ' . ($payment->notes ?? 'Direct Payment');
+    
             $ledger->push([
                 'id'             => 'payment_' . $payment->id,
                 'date'           => $paymentDate,

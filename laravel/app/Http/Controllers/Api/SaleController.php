@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Payment;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -707,6 +708,31 @@ public function store(Request $request)
             }
         }
 
+
+        /*
+|--------------------------------------------------------------------------
+| Record Payment if amount_paid > 0
+|--------------------------------------------------------------------------
+*/
+if ($amountPaid > 0) {
+    Payment::create([
+        'shop_id'        => $shop->id,
+        'customer_id'    => $request->customer_id,   // null for walk-in
+        'user_id'        => $request->user()->id,
+
+        'payable_type'   => Sale::class,             // 'App\Models\Sale'
+        'payable_id'     => $sale->id,
+
+        'amount'         => $amountPaid,
+        'payment_method' => $request->payment_method ?? 'cash',
+        'payment_date'   => $request->sale_date ?? now()->toDateString(),
+        'reference_number' => 'SALE-' . $sale->invoice_number,
+        'notes'          => 'Payment received for Sale #' . $sale->invoice_number,
+
+        'created_by'     => $request->user()->id,
+        'updated_by'     => $request->user()->id,
+    ]);
+}
         /*
         |--------------------------------------------------------------------------
         | Commit Transaction
