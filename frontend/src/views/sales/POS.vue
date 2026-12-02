@@ -756,7 +756,7 @@ async function submitSale(print: boolean) {
     return;
   }
 
-  if (shopType.value === 'auto-parts') {
+  if (shopStore.useLocations && shopType.value === 'auto-parts') {
     const hasLocation = cart.value.every(item =>
       item.location_id || (item.allocations && item.allocations.length > 0)
     );

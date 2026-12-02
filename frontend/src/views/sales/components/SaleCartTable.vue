@@ -21,7 +21,7 @@
             <th v-if="shopType !== 'auto-parts'" class="col-unit-selector">Unit</th>
             
             <th class="col-price">{{ shopType === 'auto-parts' ? 'Price' : 'Price' }}</th>
-            <th v-if="shopType === 'auto-parts'" class="col-location">Location</th>
+<th v-if="showLocations" class="col-location">Location</th>
             <th class="col-total">Total</th>
             <th class="col-actions"></th>
           </tr>
@@ -123,7 +123,7 @@
             </td>
 
             <!-- Location (Auto Parts only) -->
-            <td v-if="shopType === 'auto-parts'" class="col-location">
+<td v-if="showLocations" class="col-location">
               <select
                 v-model="item.location_id"
                 class="location-select"
@@ -167,7 +167,7 @@
             </td>
             <td v-if="shopType !== 'auto-parts'" class="total-unit-selector"></td>
             <td class="total-price"></td>
-            <td v-if="shopType === 'auto-parts'" class="total-location"></td>
+            <td v-if="showLocations" class="total-location"></td>
             <td class="total-grand"><strong>Rs {{ formatNumber(totalLineTotal) }}</strong></td>
             <td class="total-actions"></td>
           </tr>
@@ -181,6 +181,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useShopStore } from '@/stores/shop';
 import { useToastStore } from '@/stores/toast';
+
 import api from '@/api';
 
 interface CartItem {
@@ -214,6 +215,9 @@ const toastStore = useToastStore();
 const { showToast } = toastStore;
 
 const shopType = ref(props.shopType || shopStore.currentShopType || 'auto-parts');
+const showLocations = computed(() =>
+    shopStore.useLocations && shopType.value !== 'feed-fodder'
+);
 const locations = ref<any[]>([]);
 const isLoadingLocations = ref(false);
 const locationStock = ref<Map<number, any>>(new Map());
@@ -269,9 +273,10 @@ const getQtyLabel = (item: CartItem) => {
 };
 
 const getColspan = () => {
-  let count = 7;
-  if (shopType.value === 'auto-parts') count += 2;
-  else count += 3;
+  let count = 5;                                       // Product, Category, Price, Total, Actions
+  if (shopType.value === 'auto-parts') count += 2;     // Brand, Qty
+  else count += 3;                                      // Unit1, Unit2, Unit-Selector
+  if (showLocations.value) count += 1;                 // Location
   return count;
 };
 
@@ -474,6 +479,7 @@ function removeItem(index: number) {
 // ============================================================
 
 async function loadLocationsWithStock() {
+   if (!showLocations.value) return;
   if (isLoadingLocations.value) return;
   isLoadingLocations.value = true;
 
@@ -526,13 +532,13 @@ async function loadLocationsWithStock() {
 }
 
 watch(() => props.items, () => {
-  if (shopType.value === 'auto-parts' && props.items.length > 0) {
+  if (showLocations.value && props.items.length > 0) {   // was shopType === 'auto-parts'
     loadLocationsWithStock();
   }
 }, { deep: true });
 
 onMounted(() => {
-  if (shopType.value === 'auto-parts' && props.items.length > 0) {
+  if (showLocations.value && props.items.length > 0) {   // was shopType === 'auto-parts'
     loadLocationsWithStock();
   }
 });

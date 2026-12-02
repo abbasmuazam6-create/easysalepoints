@@ -15,9 +15,11 @@ class Shop extends Model
     protected $fillable = [
         'name', 
         'slug', 
+        'use_locations',
         'phone', 
         'address',
         'logo', 
+        
         'tax_number', 
         'currency', 
         'shop_type_id',
@@ -34,8 +36,10 @@ class Shop extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'use_locations' => 'boolean',
         'license_start' => 'datetime',
         'license_expiry' => 'datetime',
+
     ];
 
     // ✅ Relationship to ShopType

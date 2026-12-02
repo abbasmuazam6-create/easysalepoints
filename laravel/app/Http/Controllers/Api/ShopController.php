@@ -47,6 +47,7 @@ class ShopController extends Controller
                             'shop_type_id' => $shop->shop_type_id,
                             'is_active' => $shop->is_active,
                             'business_type' => $shop->business_type,
+                            'use_locations' => (bool) $shop->use_locations,
                             'shop_type' => $shop->shopType ? [
                                 'id' => $shop->shopType->id,
                                 'name' => $shop->shopType->name,
@@ -84,6 +85,7 @@ class ShopController extends Controller
                                 'shop_type_id' => $shop->shop_type_id,
                                 'is_active' => $shop->is_active,
                                 'business_type' => $shop->business_type,
+                                'use_locations' => (bool) $shop->use_locations,
                                 'shop_type' => $shop->shopType ? [
                                     'id' => $shop->shopType->id,
                                     'name' => $shop->shopType->name,
@@ -111,6 +113,7 @@ class ShopController extends Controller
                             'shop_type_id' => $shop->shop_type_id,
                             'is_active' => $shop->is_active,
                             'business_type' => $shop->business_type,
+                            'use_locations' => (bool) $shop->use_locations,
                             'shop_type' => $shop->shopType ? [
                                 'id' => $shop->shopType->id,
                                 'name' => $shop->shopType->name,

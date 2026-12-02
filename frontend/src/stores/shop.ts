@@ -14,6 +14,7 @@ export interface Shop {
     shop_type_id: number;
     is_active: boolean;
     business_type?: string;
+    use_locations: boolean;
     shop_type?: {
         id: number;
         name: string;
@@ -78,6 +79,7 @@ const currentShopName = computed(() => {
         return currentShop.value?.name || 'Select Shop';
     });
 
+    const useLocations = computed(() => currentShop.value?.use_locations ?? true);
     const currentShopType = computed(() => {
         return currentShop.value?.shop_type?.slug || 'retail';
     });
@@ -238,7 +240,8 @@ const currentShopName = computed(() => {
         currentShopName,
         currentShopType,
         currentShopTypeName,
-        shopLogoUrl, // ✅ ADD THIS
+        shopLogoUrl, 
+        useLocations,  
         currentShopRole,
         activeShops,
         availableShops,
