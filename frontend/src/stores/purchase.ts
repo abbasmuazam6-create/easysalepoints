@@ -34,7 +34,6 @@ export const usePurchaseStore = defineStore('purchase', () => {
         error.value = null;
         try {
             const response = await purchaseApi.getPurchases(params);
-            console.log('📥 Purchase API response:', response.data);
 
             const result = response.data;
 
@@ -71,8 +70,6 @@ export const usePurchaseStore = defineStore('purchase', () => {
                     summary.value = result.summary;
                 }
 
-                console.log('✅ Purchases loaded:', purchases.value.length);
-                console.log('📊 Pagination:', pagination.value);
 
             } else {
                 error.value = result?.message || 'Failed to load purchases';
@@ -98,7 +95,6 @@ export const usePurchaseStore = defineStore('purchase', () => {
         error.value = null;
         try {
             const response = await purchaseApi.getWithTrashed(params);
-            console.log('📥 Purchases with deleted response:', response.data);
 
             const result = response.data;
 
@@ -131,8 +127,6 @@ export const usePurchaseStore = defineStore('purchase', () => {
                     };
                 }
 
-                console.log('✅ Purchases with deleted loaded:', purchases.value.length);
-                console.log('📊 Pagination:', pagination.value);
 
             } else {
                 error.value = result?.message || 'Failed to load purchases';

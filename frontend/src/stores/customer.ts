@@ -269,7 +269,6 @@ export const useCustomerStore = defineStore('customer', () => {
         try {
             const response = await customerApi.getCustomerLedger(id, params);
             const result = response.data;
-            console.log('📊 Ledger API Response:', result);
             
             if (result && result.success) {
                 const data = result.data;
@@ -277,9 +276,6 @@ export const useCustomerStore = defineStore('customer', () => {
                 ledger.value = data.transactions || [];
                 ledgerSummary.value = data.summary || null;
                 ledgerCustomer.value = data.customer || null;
-                console.log('✅ Transactions loaded:', ledger.value.length);
-                console.log('✅ Summary:', ledgerSummary.value);
-                console.log('✅ Customer:', ledgerCustomer.value);
                 return data;
             } else {
                 error.value = result?.message || 'Failed to load ledger';

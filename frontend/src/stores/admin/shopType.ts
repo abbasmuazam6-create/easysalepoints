@@ -13,7 +13,6 @@ export const useAdminShopTypeStore = defineStore('adminShopType', () => {
     error.value = null;
     try {
       const response = await api.get('/admin/shop-types', { params });
-      console.log('📥 Fetch shop types response:', response.data);
       
       const data = response.data;
       let typeData = [];
@@ -67,7 +66,6 @@ export const useAdminShopTypeStore = defineStore('adminShopType', () => {
     error.value = null;
     try {
       const response = await api.post('/admin/shop-types', data);
-      console.log('✅ Create shop type response:', response.data);
       
       const newType = response.data.data || response.data;
       shopTypes.value.unshift(newType);
@@ -86,7 +84,6 @@ export const useAdminShopTypeStore = defineStore('adminShopType', () => {
     error.value = null;
     try {
       const response = await api.put(`/admin/shop-types/${id}`, data);
-      console.log('✅ Update shop type response:', response.data);
       
       const updatedType = response.data.data || response.data;
       const index = shopTypes.value.findIndex(t => t.id === id);
@@ -106,7 +103,6 @@ export const useAdminShopTypeStore = defineStore('adminShopType', () => {
     error.value = null;
     try {
       const response = await api.delete(`/admin/shop-types/${id}`);
-      console.log('✅ Delete shop type response:', response.data);
       
       shopTypes.value = shopTypes.value.filter(t => t.id !== id);
       return response.data;

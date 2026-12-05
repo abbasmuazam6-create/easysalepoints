@@ -476,17 +476,14 @@ function cancelPurchase() {
 // QUICK PRODUCT MODAL - COMPLETELY FIXED
 // ============================================================
 function openQuickProductModal() {
-  console.log('🟢 Opening Quick Product Modal');
   showQuickProductModal.value = true;
 }
 
 function closeQuickProductModal() {
-  console.log('🔴 Closing Quick Product Modal');
   showQuickProductModal.value = false;
 }
 
 async function handleQuickProductSaved(product: any) {
-  console.log('✅ Product saved callback received:', product);
   
   try {
     // Close the modal
@@ -503,14 +500,10 @@ async function handleQuickProductSaved(product: any) {
       return;
     }
     
-    console.log('🟢 Product ID:', product.id);
-    console.log('🟢 Product Name:', product.name);
     
     // STEP 1: Refresh the product search to include the new product
     if (productSearchRef.value?.refresh) {
-      console.log('🔄 Refreshing product search...');
       await productSearchRef.value.refresh();
-      console.log('✅ Product search refreshed');
     }
     
     // STEP 2: Wait for DOM update
@@ -522,27 +515,22 @@ async function handleQuickProductSaved(product: any) {
     if (productSearchRef.value?.products) {
       // Try by ID
       foundProduct = productSearchRef.value.products.find((p: any) => p.id === product.id);
-      console.log('🔍 Found by ID:', foundProduct ? 'Yes' : 'No');
       
       // If not found, try by name
       if (!foundProduct && product.name) {
         foundProduct = productSearchRef.value.products.find((p: any) => 
           p.name?.toLowerCase() === product.name.toLowerCase()
         );
-        console.log('🔍 Found by name:', foundProduct ? 'Yes' : 'No');
       }
     }
     
     // STEP 4: If still not found, fetch directly from API
     if (!foundProduct) {
-      console.log('⚠️ Product not in search results, fetching directly...');
       try {
         const response = await api.get(`/products/${product.id}`);
-        console.log('📦 Direct fetch response:', response.data);
         
         if (response.data.success && response.data.data) {
           foundProduct = response.data.data;
-          console.log('✅ Product fetched directly:', foundProduct);
         }
       } catch (error) {
         console.error('❌ Failed to fetch product:', error);
@@ -551,7 +539,6 @@ async function handleQuickProductSaved(product: any) {
     
     // STEP 5: Add to cart if found
     if (foundProduct) {
-      console.log('🛒 Adding product to cart:', foundProduct.name);
       
       // Use the SAME addToCart function that's used for search results
       addToCart(foundProduct);
@@ -834,7 +821,6 @@ async function loadPurchaseData() {
 // ============================================================
 async function loadCategoriesAndBrands() {
   try {
-    console.log('🟢 Loading categories and brands...');
     const [catResponse, brandResponse] = await Promise.all([
       api.get('/categories', { params: { active_only: true, limit: 100 } }),
       api.get('/brands', { params: { active_only: true, limit: 100 } })
@@ -846,7 +832,6 @@ async function loadCategoriesAndBrands() {
         catData = catData.data;
       }
       categories.value = Array.isArray(catData) ? catData : [];
-      console.log('✅ Categories loaded:', categories.value.length);
     } else {
       console.warn('⚠️ Categories response not successful:', catResponse.data);
       categories.value = [];
@@ -858,7 +843,6 @@ async function loadCategoriesAndBrands() {
         brandData = brandData.data;
       }
       brands.value = Array.isArray(brandData) ? brandData : [];
-      console.log('✅ Brands loaded:', brands.value.length);
     } else {
       console.warn('⚠️ Brands response not successful:', brandResponse.data);
       brands.value = [];

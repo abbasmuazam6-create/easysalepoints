@@ -1,0 +1,78 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\ShopType;
+use Illuminate\Database\Seeder;
+
+/**
+ * Restaurant module seeder - INSERT ONLY, safe to run many times.
+ *
+ *   php artisan db:seed --class=RestaurantModuleSeeder
+ *
+ * - Adds the "restaurant" shop type if it does not exist (never edits other types).
+ * - Adds restaurant permissions if they do not exist (never edits existing ones).
+ * - Gives the new permissions to super_admin and shop_admin only, WITHOUT removing
+ *   anything those roles already have. Other roles get nothing until the owner
+ *   switches them on in Admin > Roles.
+ *
+ * Do NOT run RolePermissionSeeder on live: it re-syncs every role.
+ */
+class RestaurantModuleSeeder extends Seeder
+{
+    public const PERMISSIONS = [
+        'restaurant-pos' => ['view', 'create'],
+        'restaurant-orders' => ['view', 'cancel', 'discount'],
+        'restaurant-kitchen' => ['view'],
+        'restaurant-menu' => ['view', 'create', 'edit', 'delete'],
+        'restaurant-reports' => ['view'],
+        'restaurant-settings' => ['view', 'edit'],
+    ];
+
+    public function run(): void
+    {
+        ShopType::firstOrCreate(
+            ['slug' => 'restaurant'],
+            [
+                'name' => 'Restaurant',
+                'description' => 'Restaurant POS: menu, tokens, KOT, dine-in / takeaway / delivery',
+                'icon' => '🍽️',
+                'color' => '#DC2626',
+                'config' => [
+                    'features' => ['tokens', 'kot', 'tables'],
+                    'modules' => ['restaurant-pos', 'restaurant-orders', 'restaurant-kitchen', 'restaurant-menu', 'restaurant-reports', 'expenses'],
+                ],
+                'is_active' => true,
+            ]
+        );
+        $this->command?->info('✅ Shop type "restaurant" ready');
+
+        $ids = [];
+        foreach (self::PERMISSIONS as $module => $actions) {
+            foreach ($actions as $action) {
+                $perm = Permission::firstOrCreate(
+                    ['slug' => "{$module}.{$action}"],
+                    [
+                        'name' => ucfirst($action) . ' ' . ucwords(str_replace('-', ' ', $module)),
+                        'module' => $module,
+                        'action' => $action,
+                        'group' => 'restaurant',
+                        'is_active' => true,
+                    ]
+                );
+                $ids[] = $perm->id;
+            }
+        }
+        $this->command?->info('✅ ' . count($ids) . ' restaurant permissions ready');
+
+        foreach (['super_admin', 'shop_admin'] as $slug) {
+            $role = Role::where('slug', $slug)->first();
+            if ($role) {
+                $role->permissions()->syncWithoutDetaching($ids);
+                $this->command?->info("✅ Role {$slug}: restaurant permissions added (nothing removed)");
+            }
+        }
+    }
+}

@@ -35,7 +35,12 @@ return new class extends Migration
             
             // Payment related
             if (!Schema::hasColumn('purchases', 'amount_paid')) {
-                $table->decimal('amount_paid', 15, 2)->default(0)->after('grand_total');
+                // No 'grand_total' column exists on this table (the real total
+                // column is 'total'; 'grand_total' is only ever a request
+                // field name in the controllers). Postgres silently ignores
+                // ->after() referencing a missing column, which is why this
+                // never surfaced there; MySQL enforces it and fails outright.
+                $table->decimal('amount_paid', 15, 2)->default(0)->after('total');
             }
             
             if (!Schema::hasColumn('purchases', 'payment_method')) {

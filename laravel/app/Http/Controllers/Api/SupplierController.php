@@ -30,9 +30,10 @@ class SupplierController extends Controller
                 $query->search($request->search);
             }
 
-            if ($request->active_only !== null && $request->active_only !== '') {
-                $query->where('is_active', $request->active_only);
-            }
+if ($request->active_only !== null && $request->active_only !== '') {
+    $active = filter_var($request->active_only, FILTER_VALIDATE_BOOLEAN);
+    $query->where('is_active', $active ? 1 : 0);
+}
 
             if ($request->with_trashed) {
                 $query->withTrashed();
@@ -242,10 +243,10 @@ public function ledger(Request $request, $id)
             $rawDate = $payment->payment_date ?? $payment->created_at;
             $paymentDate = $rawDate ? \Illuminate\Support\Carbon::parse($rawDate)->format('Y-m-d') : null;
 
-            $description = $payment->payable_id || $payment->purchase_id
-                ? 'Payment for Purchase #' . ($payment->payable_id ?? $payment->purchase_id)
-                : 'Payment Out: ' . ($payment->notes ?? 'Direct Payment');
-
+$description = $payment->payable_id || $payment->purchase_id
+    ? 'Payment for Purchase #' . ($payment->payable_id ?? $payment->purchase_id)
+    : 'Payment Out: ' . ($payment->notes ?? 'Direct Payment');
+    
             $ledger->push([
                 'id'             => 'payment_' . $payment->id,
                 'date'           => $paymentDate,
@@ -398,10 +399,10 @@ public function ledger(Request $request, $id)
                 $query->search($search);
             }
 
-            if ($activeOnly !== null) {
-                $query->where('is_active', $activeOnly);
-            }
-
+if ($activeOnly !== null) {
+    $active = filter_var($activeOnly, FILTER_VALIDATE_BOOLEAN);
+    $query->where('is_active', $active ? 1 : 0);
+}
             $query->orderBy('created_at', 'desc');
 
             $suppliers = $query->paginate($perPage);

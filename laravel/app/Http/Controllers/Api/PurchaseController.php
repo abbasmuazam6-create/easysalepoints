@@ -36,9 +36,9 @@ class PurchaseController extends Controller
             if ($request->search) {
                 $search = $request->search;
                 $query->where(function ($q) use ($search) {
-                    $q->where('purchase_order_number', 'ILIKE', "%{$search}%")
+                    $q->whereLike('purchase_order_number', "%{$search}%")
                         ->orWhereHas('supplier', function ($sq) use ($search) {
-                            $sq->where('name', 'ILIKE', "%{$search}%");
+                            $sq->whereLike('name', "%{$search}%");
                         });
                 });
             }
@@ -499,6 +499,26 @@ public function store(Request $request)
         if ($balanceAmount > 0 && $request->supplier_id) {
             $this->updateSupplierBalance($shop->id, $request->supplier_id, $balanceAmount);
         }
+        // ✅ RECORD PAYMENT if amount_paid > 0
+if ($amountPaid > 0) {
+    Payment::create([
+        'shop_id'          => $shop->id,
+        'supplier_id'      => $purchase->supplier_id,
+        'user_id'          => $request->user()->id,
+
+        'payment_type'     => 'supplier_payment',
+        'status'           => 'completed',
+
+        'payable_type'     => Purchase::class,
+        'payable_id'       => $purchase->id,
+
+        'amount'           => $amountPaid,
+        'payment_method'   => $request->payment_method ?? 'cash',
+        'payment_date'     => $request->purchase_date ?? now()->toDateString(),
+        'reference_number' => 'PUR-' . $purchaseOrderNumber,
+        'notes'            => 'Payment made ' . $purchaseOrderNumber,
+    ]);
+}
 
         DB::commit();
 

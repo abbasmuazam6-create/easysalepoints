@@ -149,20 +149,9 @@ return new class extends Migration
     private function hasUniqueConstraint(string $table, string|array $columns): bool
     {
         $columns = is_array($columns) ? $columns : [$columns];
-        $indexName = '';
+        $indexName = $table . '_' . implode('_', $columns) . '_unique';
 
-        if (count($columns) === 1) {
-            $indexName = $table . '_' . $columns[0] . '_unique';
-        } else {
-            $indexName = $table . '_' . implode('_', $columns) . '_unique';
-        }
-
-        $result = \DB::select("
-            SELECT COUNT(*) as count 
-            FROM pg_constraint 
-            WHERE conname = ?
-        ", [$indexName]);
-
-        return (int) $result[0]->count > 0;
+        // Schema::hasIndex() works on every driver; pg_constraint is Postgres-only.
+        return Schema::hasIndex($table, $indexName);
     }
 };

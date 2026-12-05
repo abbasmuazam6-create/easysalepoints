@@ -2,7 +2,6 @@ import api from './index';
 
 export const customerReceiptApi = {
   getReceipts: (params?: any) => {
-    console.log('🔍 API getReceipts called with params:', params);
     return api.get('/customer-receipts', { params });
   },
 

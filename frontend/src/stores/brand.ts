@@ -31,7 +31,6 @@ export const useBrandStore = defineStore('brand', () => {
     // ============================================================
     async function fetchBrands(params?: any, force = false) {
         if (!force && isCacheValid.value) {
-            console.log('📦 Using cached brands');
             return brands.value;
         }
 
@@ -50,7 +49,6 @@ export const useBrandStore = defineStore('brand', () => {
             if (result && result.success) {
                 brands.value = Array.isArray(result.data) ? result.data : (result.data?.data || []);
                 lastFetched.value = Date.now();
-                console.log('✅ Brands loaded:', brands.value.length);
                 return brands.value;
             } else {
                 error.value = result?.message || 'Failed to load brands';

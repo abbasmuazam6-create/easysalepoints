@@ -381,6 +381,13 @@ public function progressDashboard(Request $request)
             ], 422);
         }
 
+        // Whole-day difference between two timestamps. Postgres subtracts
+        // timestamps into an interval; MySQL/MariaDB need TIMESTAMPDIFF.
+        $driver = DB::connection()->getDriverName();
+        $dayDiff = fn (string $later, string $earlier) => $driver === 'pgsql'
+            ? "EXTRACT(DAY FROM ({$later} - {$earlier}))"
+            : "TIMESTAMPDIFF(DAY, {$earlier}, {$later})";
+
         // 1. Days to Sell Inventory
         $daysToSell = DB::table('sale_items as si')
             ->join('sales as s', 'si.sale_id', '=', 's.id')
@@ -390,7 +397,7 @@ public function progressDashboard(Request $request)
             ->whereNull('s.deleted_at')
             ->whereNull('p.deleted_at')
             ->whereBetween('s.created_at', [$fromDate . ' 00:00:00', $toDate . ' 23:59:59'])
-            ->select(DB::raw('AVG(EXTRACT(DAY FROM (s.created_at - p.created_at))) as avg_days'))
+            ->select(DB::raw('AVG(' . $dayDiff('s.created_at', 'p.created_at') . ') as avg_days'))
             ->first();
 
         // 2. Days to Get Paid - Using polymorphic payments table
@@ -405,7 +412,7 @@ public function progressDashboard(Request $request)
             ->whereNull('pay.deleted_at')
             ->where('pay.status', '!=', 'failed')
             ->whereBetween('s.created_at', [$fromDate . ' 00:00:00', $toDate . ' 23:59:59'])
-            ->select(DB::raw('AVG(EXTRACT(DAY FROM (pay.created_at - s.created_at))) as avg_days'))
+            ->select(DB::raw('AVG(' . $dayDiff('pay.created_at', 's.created_at') . ') as avg_days'))
             ->first();
 
         if (!$daysToGetPaid || $daysToGetPaid->avg_days === null) {

@@ -13,7 +13,6 @@ export const useAdminFeatureStore = defineStore('adminFeature', () => {
     error.value = null;
     try {
       const response = await api.get('/admin/features', { params });
-      console.log('📥 Fetch features response:', response.data);
       
       const data = response.data;
       let featureData = [];
@@ -67,7 +66,6 @@ export const useAdminFeatureStore = defineStore('adminFeature', () => {
     error.value = null;
     try {
       const response = await api.post('/admin/features', data);
-      console.log('✅ Create feature response:', response.data);
       
       const newFeature = response.data.data || response.data;
       features.value.unshift(newFeature);
@@ -86,7 +84,6 @@ export const useAdminFeatureStore = defineStore('adminFeature', () => {
     error.value = null;
     try {
       const response = await api.put(`/admin/features/${id}`, data);
-      console.log('✅ Update feature response:', response.data);
       
       const updatedFeature = response.data.data || response.data;
       const index = features.value.findIndex(f => f.id === id);
@@ -106,7 +103,6 @@ export const useAdminFeatureStore = defineStore('adminFeature', () => {
     error.value = null;
     try {
       const response = await api.delete(`/admin/features/${id}`);
-      console.log('✅ Delete feature response:', response.data);
       
       features.value = features.value.filter(f => f.id !== id);
       return response.data;

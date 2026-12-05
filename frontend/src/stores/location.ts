@@ -31,7 +31,6 @@ export const useLocationStore = defineStore('location', () => {
     // ============================================================
     async function fetchLocations(params?: any, force = false) {
         if (!force && isCacheValid.value) {
-            console.log('📦 Using cached locations');
             return locations.value;
         }
 
@@ -50,7 +49,6 @@ export const useLocationStore = defineStore('location', () => {
             if (result && result.success) {
                 locations.value = Array.isArray(result.data) ? result.data : (result.data?.data || []);
                 lastFetched.value = Date.now();
-                console.log('✅ Locations loaded:', locations.value.length);
                 return locations.value;
             } else {
                 error.value = result?.message || 'Failed to load locations';

@@ -34,7 +34,6 @@ export const useCustomerReceiptStore = defineStore('customerReceipt', () => {
         error.value = null;
         try {
             const response = await customerReceiptApi.getReceipts(params);
-            console.log('📥 Receipt API response:', response.data);
 
             const result = response.data;
 
@@ -51,7 +50,7 @@ export const useCustomerReceiptStore = defineStore('customerReceipt', () => {
                         total: responseData.total || 0,
                         per_page: responseData.per_page || 20,
                     };
-                    console.log('✅ Receipts updated:', receipts.value.length);
+
                 } 
                 else if (responseData && Array.isArray(responseData)) {
                     receipts.value = responseData;
@@ -80,14 +79,12 @@ export const useCustomerReceiptStore = defineStore('customerReceipt', () => {
                         total: 0,
                         per_page: 20,
                     };
-                    console.log('✅ No receipts found, empty array set');
                 }
 
                 if (result.summary) {
                     summary.value = result.summary;
                 }
 
-                console.log('📊 Pagination:', pagination.value);
 
             } else {
                 error.value = result?.message || 'Failed to load receipts';
@@ -113,7 +110,6 @@ export const useCustomerReceiptStore = defineStore('customerReceipt', () => {
         error.value = null;
         try {
             const response = await customerReceiptApi.getWithTrashed(params);
-            console.log('📥 Receipts with deleted response:', response.data);
 
             const result = response.data;
 
@@ -154,7 +150,6 @@ export const useCustomerReceiptStore = defineStore('customerReceipt', () => {
                     };
                 }
 
-                console.log('✅ Receipts with deleted loaded:', receipts.value.length);
 
             } else {
                 error.value = result?.message || 'Failed to load receipts';

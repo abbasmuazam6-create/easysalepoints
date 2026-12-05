@@ -4,7 +4,7 @@ import { authApi } from '@/api/auth';
 
 export const useAuthStore = defineStore('auth', () => {
     const user = ref<any>(null);
-    const token = ref<string | null>(localStorage.getItem('token'));
+const token = ref<string | null>(sessionStorage.getItem('token'));
     const isAuthenticated = ref(false);
     const loading = ref(false);
     const checked = ref(false);
@@ -52,9 +52,9 @@ export const useAuthStore = defineStore('auth', () => {
             isAuthenticated.value = false;
             user.value = null;
             checked.value = true;
-            localStorage.removeItem('isSuperAdmin');
-            localStorage.removeItem('isExecutive');
-            localStorage.removeItem('assignedShopIds');
+sessionStorage.removeItem('isSuperAdmin');
+sessionStorage.removeItem('isExecutive');
+sessionStorage.removeItem('assignedShopIds');
             return;
         }
 
@@ -71,12 +71,12 @@ export const useAuthStore = defineStore('auth', () => {
                 const isSA = user.value?.roles?.includes('super_admin') || false;
                 const isExec = user.value?.roles?.includes('executive') || false;
                 
-                localStorage.setItem('isSuperAdmin', String(isSA));
-                localStorage.setItem('isExecutive', String(isExec));
+                sessionStorage.setItem('isSuperAdmin', String(isSA));
+                sessionStorage.setItem('isExecutive', String(isExec));
 
                 // ✅ Save assigned shop IDs
                 const assignedIds = user.value?.assigned_shop_ids || [];
-                localStorage.setItem('assignedShopIds', JSON.stringify(assignedIds));
+                sessionStorage.setItem('assignedShopIds', JSON.stringify(assignedIds));
                 
 
                 try {
@@ -109,7 +109,7 @@ export const useAuthStore = defineStore('auth', () => {
 
             if (response.data.success) {
                 token.value = response.data.data.token;
-                localStorage.setItem('token', token.value);
+                sessionStorage.setItem('token', token.value);
 
                 user.value = response.data.data.user;
                 isAuthenticated.value = true;
@@ -119,12 +119,12 @@ export const useAuthStore = defineStore('auth', () => {
                 const isSA = user.value?.roles?.includes('super_admin') || false;
                 const isExec = user.value?.roles?.includes('executive') || false;
                 
-                localStorage.setItem('isSuperAdmin', String(isSA));
-                localStorage.setItem('isExecutive', String(isExec));
+                sessionStorage.setItem('isSuperAdmin', String(isSA));
+                sessionStorage.setItem('isExecutive', String(isExec));
 
                 // ✅ Save assigned shop IDs
                 const assignedIds = user.value?.assigned_shop_ids || [];
-                localStorage.setItem('assignedShopIds', JSON.stringify(assignedIds));
+                sessionStorage.setItem('assignedShopIds', JSON.stringify(assignedIds));
                 
 
                 try {
@@ -156,11 +156,11 @@ export const useAuthStore = defineStore('auth', () => {
 
     function logout() {
         token.value = null;
-        localStorage.removeItem('token');
-        localStorage.removeItem('currentShopId');
-        localStorage.removeItem('isSuperAdmin');
-        localStorage.removeItem('isExecutive');
-        localStorage.removeItem('assignedShopIds');
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('currentShopId');
+        sessionStorage.removeItem('isSuperAdmin');
+        sessionStorage.removeItem('isExecutive');
+        sessionStorage.removeItem('assignedShopIds');
         user.value = null;
         isAuthenticated.value = false;
         checked.value = false;

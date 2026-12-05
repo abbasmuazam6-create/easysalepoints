@@ -23,7 +23,6 @@
             </td>
           </tr>
         </tbody>
-        <!-- ✅ Total Row -->
         <tfoot v-if="data.length > 0 && hasTotals">
           <tr class="total-row">
             <td v-for="col in columns" :key="col.key" :style="{ textAlign: col.align || 'left' }">
@@ -71,7 +70,6 @@ const paginatedData = computed(() => {
   return props.data.slice(start, end);
 });
 
-// ✅ Check if any totals exist
 const hasTotals = computed(() => {
   return props.totals && Object.keys(props.totals).length > 0;
 });
@@ -82,20 +80,17 @@ function formatValue(value: any, col: any): string {
   return String(value);
 }
 
-// ✅ Get total value for a column
 function getTotalValue(key: string): string | null {
   if (!props.totals) return null;
   
   const value = props.totals[key];
   if (value === undefined || value === null) return null;
   
-  // Find the column to check if it has a format function
   const col = props.columns.find(c => c.key === key);
   if (col?.format) {
     return col.format(value);
   }
   
-  // Format numbers
   if (typeof value === 'number') {
     return value.toLocaleString();
   }
@@ -114,32 +109,34 @@ function prevPage() {
 
 <style scoped>
 .report-table {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: 12px;
   overflow: hidden;
   margin-top: 16px;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
 }
 
 .table-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  background: rgba(248, 250, 252, 0.5);
 }
 
 .table-header h3 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f2937;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
 }
 
 .row-count {
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 10px;
+  color: #64748b;
 }
 
 .table-container {
@@ -149,44 +146,44 @@ function prevPage() {
 .table-container table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 11px;
 }
 
 .table-container th {
-  padding: 10px 14px;
-  background: #f9fafb;
+  padding: 6px 10px;
+  background: rgba(248, 250, 252, 0.8);
   font-weight: 600;
-  color: #4b5563;
-  border-bottom: 2px solid #e5e7eb;
+  color: #475569;
+  border-bottom: 1px solid #e2e8f0;
   text-align: left;
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 }
 
 .table-container td {
-  padding: 8px 14px;
-  border-bottom: 1px solid #f3f4f6;
-  color: #1f2937;
+  padding: 5px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
 }
 
 .table-container tbody tr:hover {
-  background: #f9fafb;
+  background: #f8fafc;
 }
 
 .table-container .empty-state {
   text-align: center;
-  padding: 40px;
-  color: #9ca3af;
+  padding: 30px;
+  color: #94a3b8;
+  font-size: 11px;
 }
 
-/* ✅ Total Row Styles */
 .total-row td {
-  padding: 8px 14px;
-  background: #f9fafb;
-  border-top: 2px solid #4b5563;
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-top: 2px solid #cbd5e1;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
 }
 
 .total-row td:first-child {
@@ -198,46 +195,48 @@ function prevPage() {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-top: 1px solid #e5e7eb;
-  background: #f9fafb;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid #e2e8f0;
+  background: rgba(248, 250, 252, 0.5);
 }
 
 .table-pagination button {
-  padding: 4px 12px;
-  border: 1px solid #d1d5db;
+  padding: 2px 8px;
+  border: 1px solid #cbd5e1;
   border-radius: 4px;
   background: white;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 10px;
+  color: #475569;
 }
 
 .table-pagination button:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: #f1f5f9;
 }
 
 .table-pagination button:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .table-pagination span {
-  font-size: 13px;
-  color: #4b5563;
+  font-size: 10px;
+  color: #64748b;
 }
 
 @media print {
   .report-table {
     border: none;
+    box-shadow: none;
   }
   .table-header {
-    background: #f3f4f6;
-    border-bottom: 2px solid #d1d5db;
+    background: #f1f5f9;
+    border-bottom: 2px solid #cbd5e1;
   }
   .table-container th {
-    background: #f3f4f6;
-    border-bottom: 2px solid #d1d5db;
+    background: #f1f5f9;
+    border-bottom: 2px solid #cbd5e1;
   }
   .table-pagination {
     display: none;
@@ -246,7 +245,7 @@ function prevPage() {
     display: none;
   }
   .total-row td {
-    background: #f3f4f6 !important;
+    background: #f1f5f9 !important;
     border-top: 2px solid #000 !important;
   }
 }

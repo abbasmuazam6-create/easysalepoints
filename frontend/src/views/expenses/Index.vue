@@ -203,6 +203,7 @@ const editExpense = ref<any>(null);
 const showBulkDeleteModal = ref(false);
 const bulkDeleteMessage = ref('');
 const bulkDeleteCount = ref(0);
+const savingAdd = ref(false);
 
 const columns = computed(() => {
   const baseColumns = [
@@ -346,6 +347,8 @@ function closeAddModal() {
 }
 
 async function saveAddExpense(expensesData: any) {
+  if (savingAdd.value) return;   // ✅ block concurrent calls
+  savingAdd.value = true;
   try {
     if (Array.isArray(expensesData)) {
       const payloads = expensesData.map(data => ({
@@ -366,9 +369,10 @@ async function saveAddExpense(expensesData: any) {
     await loadExpenses();
   } catch (error: any) {
     showToast(error.message || 'Failed to add expense(s)', 'error');
+  } finally {
+    savingAdd.value = false;
   }
 }
-
 function openEditModal(expense: any) {
   if (expense.deleted_at) return;
   editExpense.value = { ...expense };
