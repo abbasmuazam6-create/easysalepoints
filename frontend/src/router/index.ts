@@ -112,6 +112,10 @@ const router = createRouter({
         { path: 'restaurant/menu', name: 'RestaurantMenu', component: () => import('@/views/restaurant/Menu.vue'), meta: { title: 'Menu' } },
         { path: 'restaurant/reports', name: 'RestaurantReports', component: () => import('@/views/restaurant/Reports.vue'), meta: { title: 'Restaurant Reports' } },
         { path: 'restaurant/settings', name: 'RestaurantSettings', component: () => import('@/views/restaurant/Settings.vue'), meta: { title: 'Restaurant Settings' } },
+        // STAFF MODULE
+        { path: 'staff', name: 'StaffList', component: () => import('@/views/staff/StaffList.vue'), meta: { title: 'Staff' } },
+        { path: 'staff/attendance', name: 'StaffAttendance', component: () => import('@/views/staff/Attendance.vue'), meta: { title: 'Attendance' } },
+        { path: 'staff/salaries', name: 'StaffSalaries', component: () => import('@/views/staff/Salaries.vue'), meta: { title: 'Salaries' } },
 
         // ============================================================
         // PRODUCTS

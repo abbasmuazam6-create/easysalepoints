@@ -153,6 +153,9 @@ import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
 import RestaurantMenu from '@/views/restaurant/Menu.vue';
 import RestaurantReports from '@/views/restaurant/Reports.vue';
 import RestaurantSettings from '@/views/restaurant/Settings.vue';
+import StaffList from '@/views/staff/StaffList.vue';
+import StaffAttendance from '@/views/staff/Attendance.vue';
+import StaffSalaries from '@/views/staff/Salaries.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -405,6 +408,16 @@ const RESTAURANT_MENU_ITEMS = [
   },
   { id: 'suppliers', label: 'Suppliers / Khata', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
   { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
+  {
+    id: 'staff',
+    label: 'Staff & Payroll',
+    icon: 'fa-solid fa-users',
+    children: [
+      { id: 'staff-list', label: 'Staff List', tabLabel: 'Staff', icon: 'fa-solid fa-id-card', path: '/dashboard/staff', component: markRaw(StaffList) },
+      { id: 'staff-attendance', label: 'Attendance', tabLabel: 'Attendance', icon: 'fa-solid fa-calendar-check', path: '/dashboard/staff/attendance', component: markRaw(StaffAttendance) },
+      { id: 'staff-salaries', label: 'Salaries & Advances', tabLabel: 'Salaries', icon: 'fa-solid fa-money-check-dollar', path: '/dashboard/staff/salaries', component: markRaw(StaffSalaries) },
+    ],
+  },
   { id: 'rest-reports', label: 'Reports & Profit', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
   {
     id: 'settings',
@@ -545,6 +558,9 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'rest-menu': 'restaurant-menu.view',
         'rest-reports': 'restaurant-reports.view',
         'rest-settings': 'restaurant-settings.view',
+        'staff-list': 'staff.view',
+        'staff-attendance': 'staff-attendance.view',
+        'staff-salaries': 'staff-salaries.view',
     };
     
     const requiredPermission = permissionMap[menuId];
