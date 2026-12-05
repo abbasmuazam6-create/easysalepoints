@@ -18,19 +18,28 @@ Branch: `restaurant-module` (built on top of `deploy-mysql`). `deploy-mysql` is 
 | Udhaar (khata) | "Udhaar" in the POS pay screen puts the whole bill on a customer's khata. It creates a normal credit `sales` row (no items, no stock) and raises the customer balance, so **Customers › Receipts** and the ledger take full or partial payments as usual. Cancelling the bill in Restaurant › Orders reverses it (refused if a payment was already received). Customer Receipts cannot edit or delete these bills. |
 | Customers / Suppliers | The existing general Customers (list, ledger, receipts) and Suppliers modules are in the restaurant menu. |
 | Staff & Payroll | General module (any shop type). **Staff list** with editable staff types, photo, CNIC, salary, and an optional app login (username + password) for the future staff / rider app (`POST /api/staff-app/login`; the web email login is unchanged). **Attendance**: daily sheet (present / absent / half day / leave / off, check-in/out) and a monthly grid. **Salaries**: generate one slip per staff per month (never twice), attendance deduction only when enabled in Salaries › Settings (absent, half day, extra leaves, day rate rules), advances deducted automatically (optional), bonus / other deduction, full or partial payment, printable pay slip. Advances and salary payments are added to Expenses so profit stays correct. |
-| Permissions | `restaurant-pos.*`, `restaurant-orders.*` (incl. `cancel`, `discount`), `restaurant-kitchen.view`, `restaurant-menu.*`, `restaurant-reports.view`, `restaurant-settings.*`, `staff.*`, `staff-attendance.*`, `staff-salaries.*` (`pay`), `staff-settings.edit`. New roles **Waiter**, **Kitchen**, **Rider** are created if missing. Permissions are given to super_admin and shop_admin only; turn them on for other roles in Admin > Roles. |
+| Inventory (general) | **Stock Items** (raw materials with group, unit, decimal stock, low-stock alert, average cost, opening stock, use, wastage with reason, corrections). **Stock-In**: a supplier bill with decimal quantities; it is saved as a normal `purchases` row, so **Supplier Bills** (existing Purchases list) takes full / half payments and the supplier ledger updates exactly as today. Unpaid part goes on the supplier khata. **History & Wastage** with wastage by reason. **Recipes**: per menu item (Menu › mortar icon), ingredients deducted when a bill is paid and put back when it is cancelled; the item's cost price follows the recipe. Wastage is subtracted in Reports › Net profit. |
+| Permissions | `restaurant-pos.*`, `restaurant-orders.*` (incl. `cancel`, `discount`), `restaurant-kitchen.view`, `restaurant-menu.*`, `restaurant-reports.view`, `restaurant-settings.*`, `staff.*`, `staff-attendance.*`, `staff-salaries.*` (`pay`), `staff-settings.edit`, `inventory.view/edit`, `inventory-stock-in.create/delete`, `inventory-recipes.edit`. New roles **Waiter**, **Kitchen**, **Rider** are created if missing. Permissions are given to super_admin and shop_admin only; turn them on for other roles in Admin > Roles. |
+
+## Adding a new shop type later (reuse)
+
+The Staff, Inventory, Customers / Suppliers and Expenses modules are general. For a new shop type:
+1. Add the type (seeder or Admin › Shop Types) with its slug.
+2. Optional: add a preset for that slug in `laravel/config/inventory.php` (groups, units, wastage reasons, starter items). Without one, the `default` preset is used.
+3. In `AppSidebar.vue`, give the type a menu that includes `INVENTORY_MENU_ITEM` and the staff menu, like `RESTAURANT_MENU_ITEMS`.
+Recipes can be attached to any module's items by adding its owner to `InventoryController::RECIPE_OWNERS`.
 
 ## Safety (why existing shops are not affected)
 
 - **Only new tables** (`restaurant_*`, `staff_*`) and **one new nullable column** `users.username`. No existing column is changed.
-- The only edit to existing code paths: `CustomerReceiptController` refuses edit/delete for restaurant udhaar bills (a no-op for every other sale).
+- The only edits to existing code paths are guards that are a no-op for every existing record: `CustomerReceiptController` refuses edit/delete of restaurant udhaar bills, and `PurchaseController` refuses edit/delete/restore of Inventory stock-in bills (paying them still works).
 - **No changes** to `SaleController`, products, stock, sales, payments, ledgers or the fodder / auto-parts code.
 - Every `/api/restaurant/*` endpoint refuses to work unless the selected shop's type is `restaurant`.
 - The sidebar shows the restaurant menu only when the selected shop is a restaurant; every other shop gets exactly the old menu.
 - Money is computed on the server: the client sends only item ids, quantities and a discount.
 - Bills store a snapshot (name, price, cost), so menu edits never change old bills or reports.
 - The seeder is insert-only (`firstOrCreate`, `syncWithoutDetaching`). **Do not run `RolePermissionSeeder` on live** (it re-syncs all roles).
-- Rollback: `php artisan migrate:rollback --step=3` drops only the new tables and the `username` column.
+- Rollback: `php artisan migrate:rollback --step=4` drops only the new tables and the `username` column.
 
 Paid restaurant orders do **not** write to `sales` / `payments`; only udhaar bills create a `sales` row (so Customer Receipts works). Restaurant numbers are in Restaurant > Reports, not in the old dashboard reports.
 
@@ -67,4 +76,4 @@ Then: Admin > Shops > Add shop, type **Restaurant** (e.g. "Jan Kabab & Restauran
 
 ## Not in release 1 (next steps)
 
-Raw stock + stock-in through supplier purchase bills (design agreed in principle), recipes and ingredient deduction, wastage, low-stock alerts, floor plan with merge/split tables, kitchen stations with separate printers, riders and delivery tracking, split payments, FBR/PRA integration, offline mode, online ordering.
+ floor plan with merge/split tables, kitchen stations with separate printers, riders and delivery tracking, split payments, FBR/PRA integration, offline mode, online ordering.

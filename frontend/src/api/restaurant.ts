@@ -34,6 +34,7 @@ export interface RestaurantSettings {
   show_logo_on_receipt: boolean;
   payment_qr_text: string;
   allow_credit: boolean;
+  deduct_stock_on_sale: boolean;
 }
 
 export interface RestaurantShopInfo {

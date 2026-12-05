@@ -94,12 +94,42 @@
                 </button>
               </td>
               <td class="px-3 py-2 text-right whitespace-nowrap">
-                <button class="px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" @click="openItem(it)"><i class="fa-solid fa-pen"></i></button>
+                <button class="px-2 py-1 text-xs rounded border border-amber-200 text-amber-700 hover:bg-amber-50" title="Recipe (ingredients from stock)" @click="openRecipe(it)"><i class="fa-solid fa-mortar-pestle"></i></button>
+                <button class="ml-1 px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" @click="openItem(it)"><i class="fa-solid fa-pen"></i></button>
                 <button class="ml-1 px-2 py-1 text-xs rounded border border-red-200 text-red-600 hover:bg-red-50" @click="deleteItem(it)"><i class="fa-solid fa-trash"></i></button>
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- ============ RECIPE MODAL ============ -->
+    <div v-if="recipeFor" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="recipeFor = null">
+      <div class="bg-white rounded-2xl w-full max-w-xl p-5 space-y-3 text-sm">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold">Recipe – {{ recipeFor.name }} <span class="text-sm font-normal text-gray-500">(per 1 {{ recipeFor.unit }})</span></h3>
+          <button class="text-gray-400 hover:text-gray-700" @click="recipeFor = null"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-gray-500">Ingredients are deducted from stock when a bill is paid. The item's cost price is updated from this recipe.</p>
+        <div v-if="!stockItems.length" class="p-3 rounded-lg bg-amber-50 text-amber-800">Add stock items first in Inventory › Stock Items.</div>
+        <div v-for="(l, i) in recipeLines" :key="i" class="flex items-center gap-2">
+          <select v-model="l.product_id" class="flex-1 px-2 py-1.5 border border-gray-200 rounded">
+            <option :value="0">— Stock item —</option>
+            <option v-for="s in stockItems" :key="s.id" :value="s.id">{{ s.name }} ({{ s.unit }})</option>
+          </select>
+          <input v-model.number="l.quantity" type="number" min="0" step="any" class="w-24 text-right px-2 py-1.5 border border-gray-200 rounded" />
+          <span class="w-10 text-xs text-gray-500">{{ stockUnit(l.product_id) }}</span>
+          <span class="w-24 text-right text-gray-600">{{ fmt(lineCost(l)) }}</span>
+          <button class="text-gray-400 hover:text-red-600" @click="recipeLines.splice(i, 1)"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <button class="text-red-600 font-semibold" @click="recipeLines.push({ product_id: 0, quantity: 0 })"><i class="fa-solid fa-plus mr-1"></i>Add ingredient</button>
+        <div class="flex justify-between items-center border-t border-gray-100 pt-3">
+          <div>Food cost per {{ recipeFor.unit }}: <b>{{ fmt(recipeCost) }}</b>
+            <span class="ml-2" :class="recipeMargin < 30 ? 'text-red-600' : 'text-green-700'">margin {{ recipeMargin }}%</span>
+          </div>
+          <button class="px-5 py-2 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy" @click="saveRecipe">Save recipe</button>
+        </div>
       </div>
     </div>
 
@@ -153,6 +183,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { restaurantApi, mediaUrl, money, apiError, type MenuCategory, type MenuItem } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
+import { inventoryApi, type StockItem } from '@/api/inventory';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
@@ -323,6 +354,50 @@ async function deleteItem(it: MenuItem) {
     await load();
   } catch (e) {
     showToast(apiError(e), 'error');
+  }
+}
+
+// ------------------------------------------------------------
+// Recipes (Inventory module)
+// ------------------------------------------------------------
+const recipeFor = ref<MenuItem | null>(null);
+const recipeLines = ref<Array<{ product_id: number; quantity: number }>>([]);
+const stockItems = ref<StockItem[]>([]);
+const stockUnit = (id: number) => stockItems.value.find((s) => s.id === id)?.unit || '';
+const lineCost = (l: { product_id: number; quantity: number }) =>
+  (Number(l.quantity) || 0) * (stockItems.value.find((s) => s.id === l.product_id)?.avg_cost || 0);
+const recipeCost = computed(() => Math.round(recipeLines.value.reduce((sum, l) => sum + lineCost(l), 0) * 100) / 100);
+const recipeMargin = computed(() => {
+  const p = Number(recipeFor.value?.price) || 0;
+  return p > 0 ? Math.round(((p - recipeCost.value) / p) * 100) : 0;
+});
+
+async function openRecipe(it: MenuItem) {
+  recipeFor.value = it;
+  recipeLines.value = [];
+  try {
+    const [s, r] = await Promise.all([inventoryApi.items(), inventoryApi.recipe('restaurant_menu_item', it.id)]);
+    stockItems.value = s.data.data.items;
+    recipeLines.value = r.data.data.lines.map((l: any) => ({ product_id: l.product_id, quantity: Number(l.quantity) }));
+    if (!recipeLines.value.length) recipeLines.value.push({ product_id: 0, quantity: 0 });
+  } catch (e) {
+    showToast(apiError(e, 'Could not load recipe'), 'error');
+  }
+}
+
+async function saveRecipe() {
+  if (!recipeFor.value) return;
+  busy.value = true;
+  try {
+    const lines = recipeLines.value.filter((l) => l.product_id && Number(l.quantity) > 0);
+    await inventoryApi.saveRecipe('restaurant_menu_item', recipeFor.value.id, lines);
+    showToast('Recipe saved', 'success');
+    recipeFor.value = null;
+    load();
+  } catch (e) {
+    showToast(apiError(e), 'error');
+  } finally {
+    busy.value = false;
   }
 }
 

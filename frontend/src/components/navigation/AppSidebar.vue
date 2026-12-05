@@ -156,6 +156,9 @@ import RestaurantSettings from '@/views/restaurant/Settings.vue';
 import StaffList from '@/views/staff/StaffList.vue';
 import StaffAttendance from '@/views/staff/Attendance.vue';
 import StaffSalaries from '@/views/staff/Salaries.vue';
+import InventoryStockItems from '@/views/inventory/StockItems.vue';
+import InventoryStockIn from '@/views/inventory/StockIn.vue';
+import InventoryHistory from '@/views/inventory/History.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -387,6 +390,21 @@ const BASE_MENU_ITEMS = [
 ];
 
 // ============================================================
+// ✅ GENERAL MODULE MENUS (reusable by any shop type: add them to that type's menu)
+// ============================================================
+const INVENTORY_MENU_ITEM = {
+  id: 'inventory',
+  label: 'Inventory',
+  icon: 'fa-solid fa-boxes-stacked',
+  children: [
+    { id: 'inv-items', label: 'Stock Items', tabLabel: 'Stock Items', icon: 'fa-solid fa-box-open', path: '/dashboard/inventory', component: markRaw(InventoryStockItems) },
+    { id: 'inv-stock-in', label: 'Stock-In (Purchase)', tabLabel: 'Stock-In', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: markRaw(InventoryStockIn) },
+    { id: 'purchases-list', label: 'Supplier Bills', tabLabel: 'Bills List', icon: 'fa-solid fa-receipt', path: '/dashboard/purchases', component: markRaw(Purchases) },
+    { id: 'inv-history', label: 'History & Wastage', tabLabel: 'Stock History', icon: 'fa-solid fa-clock-rotate-left', path: '/dashboard/inventory/history', component: markRaw(InventoryHistory) },
+  ],
+};
+
+// ============================================================
 // ✅ RESTAURANT MENU (used ONLY when the selected shop is a restaurant;
 //    every other shop type keeps the exact menu below)
 // ============================================================
@@ -396,6 +414,7 @@ const RESTAURANT_MENU_ITEMS = [
   { id: 'rest-orders', label: 'Orders & Bills', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
   { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
   { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
+  INVENTORY_MENU_ITEM,
   // Reused general modules (not fodder-specific): customer & supplier khata
   {
     id: 'customers',
@@ -561,6 +580,10 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'staff-list': 'staff.view',
         'staff-attendance': 'staff-attendance.view',
         'staff-salaries': 'staff-salaries.view',
+        'inventory': 'inventory.view',
+        'inv-items': 'inventory.view',
+        'inv-stock-in': 'inventory-stock-in.create',
+        'inv-history': 'inventory.view',
     };
     
     const requiredPermission = permissionMap[menuId];

@@ -70,6 +70,7 @@
             <input v-model="newMethod" placeholder="Add method (e.g. NayaPay)" class="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm" @keyup.enter="addMethod" />
             <button class="px-3 py-2 rounded-lg border border-gray-200 text-sm" @click="addMethod">Add</button>
           </div>
+          <label class="flex items-center gap-2 text-sm"><input v-model="form.deduct_stock_on_sale" type="checkbox" /> Deduct recipe ingredients from stock when a bill is paid</label>
           <label class="flex items-center gap-2 text-sm"><input v-model="form.allow_credit" type="checkbox" /> Allow Udhaar (put a bill on a customer's khata)</label>
           <label class="block text-sm">Text printed on unpaid bills (e.g. your Raast ID / account)
             <input v-model="form.payment_qr_text" placeholder="Raast ID: 03xx-xxxxxxx · Jan Kabab" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />

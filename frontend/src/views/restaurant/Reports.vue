@@ -61,6 +61,7 @@
               <tr><td class="py-1 text-gray-500">− Food cost (from item cost prices)</td><td class="text-right text-gray-500">{{ fmt(data.totals.food_cost) }}</td></tr>
               <tr class="font-semibold border-t"><td class="py-1">Gross profit</td><td class="text-right">{{ fmt(data.totals.gross_profit) }}</td></tr>
               <tr><td class="py-1 text-gray-500">− Expenses</td><td class="text-right text-gray-500">{{ fmt(data.totals.expenses) }}</td></tr>
+              <tr><td class="py-1 text-gray-500">− Wastage &amp; spoilage (stock)</td><td class="text-right text-gray-500">{{ fmt(data.totals.wastage || 0) }}</td></tr>
               <tr class="font-bold text-base border-t" :class="data.totals.net_profit >= 0 ? 'text-green-700' : 'text-red-600'">
                 <td class="py-2">Net profit</td><td class="text-right">{{ fmt(data.totals.net_profit) }}</td>
               </tr>
