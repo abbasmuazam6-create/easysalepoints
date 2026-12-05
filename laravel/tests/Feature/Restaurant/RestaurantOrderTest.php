@@ -194,4 +194,26 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals($balanceBefore, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
         $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
     }
+
+    public function test_dashboard_returns_today_figures(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500, 200);
+
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]], 'payment' => ['method' => 'cash'],
+        ])->assertStatus(201);
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in', 'table_label' => 'T3', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+        ])->assertStatus(201);
+
+        $d = $this->getJson('/api/restaurant/dashboard')->assertOk();
+        $this->assertTrue($d->json('data.can_see_money'));
+        $this->assertEquals(1000, (float) $d->json('data.money.sales'));
+        $this->assertEquals(600, (float) $d->json('data.money.profit'));
+        $this->assertSame(1, $d->json('data.running.count'));
+        $this->assertSame(['T3'], $d->json('data.running.tables_busy'));
+        $this->assertCount(7, $d->json('data.last7'));
+    }
 }

@@ -1,137 +1,112 @@
 <template>
-  <div class="p-4 space-y-4">
-    <div class="flex flex-wrap items-end gap-3 bg-white p-3 rounded-xl border border-gray-200">
-      <div class="flex gap-1 p-1 bg-gray-100 rounded-lg">
-        <button v-for="p in presets" :key="p.key" class="px-3 py-1.5 rounded-md text-sm"
-          :class="preset === p.key ? 'bg-white shadow font-semibold' : 'text-gray-600'" @click="applyPreset(p.key)">{{ p.label }}</button>
+  <div class="mp-page" style="overflow-y: auto">
+    <div class="mp-toolbar">
+      <div class="mp-tabs">
+        <button v-for="p in presets" :key="p.key" class="mp-tab" :class="{ active: preset === p.key }" @click="applyPreset(p.key)">{{ p.label }}</button>
       </div>
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">From</label>
-        <input v-model="from" type="date" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" @change="preset = 'custom'; load()" />
+      <input v-model="from" type="date" class="mp-input" @change="preset = 'custom'; load()" />
+      <span class="mp-muted">to</span>
+      <input v-model="to" type="date" class="mp-input" @change="preset = 'custom'; load()" />
+      <span style="flex: 1"></span>
+      <div class="mp-tabs">
+        <button v-for="t in tabs" :key="t.key" class="mp-tab" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
       </div>
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">To</label>
-        <input v-model="to" type="date" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" @change="preset = 'custom'; load()" />
-      </div>
-      <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm" @click="load"><i class="fa-solid fa-rotate mr-1"></i>Refresh</button>
-      <button class="px-4 py-2 rounded-lg border border-gray-200 text-sm" @click="printPage"><i class="fa-solid fa-print mr-1"></i>Print</button>
+      <button class="mp-btn mp-btn-ghost" @click="printPage"><font-awesome-icon icon="fa-solid fa-print" /> Print</button>
     </div>
 
-    <div v-if="loading" class="text-center text-gray-400 py-16">Loading...</div>
+    <div v-if="loading" class="mp-empty">Loading…</div>
 
-    <template v-else-if="data">
-      <!-- Headline -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
-          <div class="text-xs text-gray-500">Sales ({{ data.totals.orders }} bills)</div>
-          <div class="text-2xl font-extrabold">{{ fmt(data.totals.sales) }}</div>
-          <div class="text-xs text-gray-400">Avg bill {{ fmt(data.totals.average_bill) }}</div>
-        </div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
-          <div class="text-xs text-gray-500">Food cost</div>
-          <div class="text-2xl font-extrabold text-orange-600">{{ fmt(data.totals.food_cost) }}</div>
-          <div class="text-xs text-gray-400">{{ pct(data.totals.food_cost, data.totals.net_revenue) }} of revenue</div>
-        </div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
-          <div class="text-xs text-gray-500">Expenses</div>
-          <div class="text-2xl font-extrabold text-red-600">{{ fmt(data.totals.expenses) }}</div>
-          <div class="text-xs text-gray-400">Kitchen, salaries, bills...</div>
-        </div>
-        <div class="rounded-xl p-4 text-white" :class="data.totals.net_profit >= 0 ? 'bg-green-600' : 'bg-red-600'">
-          <div class="text-xs opacity-80">Net profit</div>
-          <div class="text-2xl font-extrabold">{{ fmt(data.totals.net_profit) }}</div>
-          <div class="text-xs opacity-80">Gross profit {{ fmt(data.totals.gross_profit) }}</div>
-        </div>
-      </div>
-
-      <!-- Profit & loss -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
-          <h3 class="font-semibold mb-3">Profit &amp; loss</h3>
-          <table class="w-full text-sm">
-            <tbody>
-              <tr><td class="py-1">Items sold (before discount)</td><td class="text-right">{{ fmt(data.totals.subtotal) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">− Discounts</td><td class="text-right text-gray-500">{{ fmt(data.totals.discounts) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">+ Service charges</td><td class="text-right text-gray-500">{{ fmt(data.totals.service_charges) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">+ Delivery fees</td><td class="text-right text-gray-500">{{ fmt(data.totals.delivery_fees) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">+ Tax collected</td><td class="text-right text-gray-500">{{ fmt(data.totals.tax) }}</td></tr>
-              <tr class="border-t font-semibold"><td class="py-1">Total collected</td><td class="text-right">{{ fmt(data.totals.sales) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">− Tax (payable to government)</td><td class="text-right text-gray-500">{{ fmt(data.totals.tax) }}</td></tr>
-              <tr class="font-semibold"><td class="py-1">Net revenue</td><td class="text-right">{{ fmt(data.totals.net_revenue) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">− Food cost (from item cost prices)</td><td class="text-right text-gray-500">{{ fmt(data.totals.food_cost) }}</td></tr>
-              <tr class="font-semibold border-t"><td class="py-1">Gross profit</td><td class="text-right">{{ fmt(data.totals.gross_profit) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">− Expenses</td><td class="text-right text-gray-500">{{ fmt(data.totals.expenses) }}</td></tr>
-              <tr><td class="py-1 text-gray-500">− Wastage &amp; spoilage (stock)</td><td class="text-right text-gray-500">{{ fmt(data.totals.wastage || 0) }}</td></tr>
-              <tr class="font-bold text-base border-t" :class="data.totals.net_profit >= 0 ? 'text-green-700' : 'text-red-600'">
-                <td class="py-2">Net profit</td><td class="text-right">{{ fmt(data.totals.net_profit) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="text-xs text-gray-400 mt-2">
-            Unpaid open orders: {{ data.open.orders }} ({{ fmt(data.open.amount) }}) · Cancelled: {{ data.cancelled.orders }} ({{ fmt(data.cancelled.amount) }}) — not counted above.
-          </p>
+    <template v-else-if="r">
+      <!-- ============ SUMMARY ============ -->
+      <template v-if="tab === 'summary'">
+        <div class="mp-stats">
+          <div class="mp-stat mp-stat-green"><div class="mp-stat-label">Sales</div><div class="mp-stat-value">{{ fmt(t.sales) }}</div><div class="mp-stat-sub">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</div></div>
+          <div class="mp-stat mp-stat-amber"><div class="mp-stat-label">Costs</div><div class="mp-stat-value">{{ fmt(costs) }}</div><div class="mp-stat-sub">Food, expenses &amp; wastage</div></div>
+          <div class="mp-stat" :class="t.net_profit >= 0 ? 'mp-stat-green' : 'mp-stat-red'"><div class="mp-stat-label">Profit</div><div class="mp-stat-value">{{ fmt(t.net_profit) }}</div><div class="mp-stat-sub">{{ margin }}% of sales</div></div>
+          <div class="mp-stat"><div class="mp-stat-label">Cash in drawer (expected)</div><div class="mp-stat-value">{{ fmt(cashExpected) }}</div><div class="mp-stat-sub">Cash payments only</div></div>
         </div>
 
-        <!-- Cash closing -->
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
-          <h3 class="font-semibold mb-3">Collection by payment method</h3>
-          <div v-for="p in data.by_payment_method" :key="p.payment_method || 'none'" class="flex justify-between text-sm py-1 border-b border-gray-50">
-            <span>{{ methodLabel(p.payment_method) }} <span class="text-gray-400">({{ p.orders }})</span></span>
-            <span class="font-semibold">{{ fmt(p.amount) }}</span>
-          </div>
-          <div v-if="!data.by_payment_method.length" class="text-sm text-gray-400">No payments</div>
-
-          <div class="mt-4 p-3 rounded-lg bg-gray-50 space-y-2">
-            <div class="text-sm font-semibold">Day-end cash check</div>
-            <div class="flex justify-between text-sm"><span>Cash expected in drawer</span><span class="font-semibold">{{ fmt(cashExpected) }}</span></div>
-            <div class="flex items-center justify-between text-sm gap-2">
-              <span>Cash counted</span>
-              <input v-model.number="cashCounted" type="number" class="w-32 text-right px-2 py-1 border border-gray-200 rounded" />
+        <div class="mp-grid-2">
+          <div class="mp-card mp-card-pad">
+            <div class="mp-card-title">Where the money went</div>
+            <div class="mp-line"><span>Customers paid (incl. tax)</span><b>{{ fmt(t.sales) }}</b></div>
+            <div v-if="t.tax" class="mp-line"><span class="mp-muted">− Tax collected for government</span><span>{{ fmt(t.tax) }}</span></div>
+            <div class="mp-line"><span class="mp-muted">− Food cost (ingredients of what was sold)</span><span>{{ fmt(t.food_cost) }}</span></div>
+            <div class="mp-line"><span class="mp-muted">− Expenses (salaries, gas, rent…)</span><span>{{ fmt(t.expenses) }}</span></div>
+            <div v-if="t.wastage" class="mp-line"><span class="mp-muted">− Wastage &amp; spoilage</span><span>{{ fmt(t.wastage) }}</span></div>
+            <div class="mp-line" style="font-size: 15px; font-weight: 800" :style="{ color: t.net_profit >= 0 ? '#047857' : '#dc2626' }">
+              <span>= {{ t.net_profit >= 0 ? 'Profit' : 'Loss' }}</span><span>{{ fmt(t.net_profit) }}</span>
             </div>
-            <div v-if="cashCounted !== null && cashCounted !== ('' as any)" class="flex justify-between text-sm font-bold" :class="cashDiff === 0 ? 'text-green-700' : 'text-red-600'">
-              <span>{{ cashDiff === 0 ? 'Balanced' : cashDiff > 0 ? 'Extra cash' : 'Short' }}</span><span>{{ fmt(Math.abs(cashDiff)) }}</span>
-            </div>
-            <p class="text-[11px] text-gray-400">Cash expected = cash sales only. Expenses paid from the drawer are not subtracted.</p>
+            <p class="mp-muted" style="margin-top: 8px">
+              Not included: {{ r.open.orders }} unpaid running order(s) worth {{ fmt(r.open.amount) }}, and {{ r.cancelled.orders }} cancelled bill(s).
+              <span v-if="t.discounts"> Discounts given: {{ fmt(t.discounts) }}.</span>
+            </p>
           </div>
-
-          <h3 class="font-semibold mt-4 mb-2">By order type</h3>
-          <div v-for="t in data.by_order_type" :key="t.order_type" class="flex justify-between text-sm py-1">
-            <span>{{ typeLabel(t.order_type) }} <span class="text-gray-400">({{ t.orders }})</span></span><span>{{ fmt(t.amount) }}</span>
+          <div class="mp-card mp-card-pad">
+            <div class="mp-card-title">Sales by day</div>
+            <SimpleChart v-if="r.by_day?.length > 1" :labels="r.by_day.map((x: any) => dayShort(x.d))" :values="r.by_day.map((x: any) => Number(x.sales))" :format="fmt" />
+            <template v-else>
+              <div v-for="m in r.by_order_type" :key="m.order_type" class="mp-line"><span>{{ typeLabel(m.order_type) }} <span class="mp-muted">({{ m.orders }})</span></span><b>{{ fmt(m.amount) }}</b></div>
+              <div v-if="!r.by_order_type.length" class="mp-muted">No sales in this period</div>
+            </template>
           </div>
         </div>
-      </div>
+      </template>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="bg-white rounded-xl border border-gray-200 p-4 lg:col-span-2">
-          <h3 class="font-semibold mb-3">Top selling items</h3>
-          <table class="w-full text-sm">
-            <thead class="text-xs text-gray-500 uppercase"><tr><th class="text-left py-1">Item</th><th class="text-right">Qty</th><th class="text-right">Sales</th><th class="text-right">Profit</th></tr></thead>
-            <tbody>
-              <tr v-for="t in data.top_items" :key="t.name" class="border-t border-gray-50">
-                <td class="py-1">{{ t.name }}</td>
-                <td class="text-right">{{ Number(t.qty) % 1 === 0 ? Number(t.qty) : Number(t.qty).toFixed(2) }}</td>
-                <td class="text-right">{{ fmt(t.amount) }}</td>
-                <td class="text-right text-green-700">{{ fmt(Number(t.amount) - Number(t.cost)) }}</td>
-              </tr>
-              <tr v-if="!data.top_items.length"><td colspan="4" class="text-center text-gray-400 py-4">No sales</td></tr>
-            </tbody>
-          </table>
+      <!-- ============ ITEMS ============ -->
+      <template v-if="tab === 'items'">
+        <div class="mp-grow">
+          <DataTable :data="itemRows" :columns="itemColumns" :show-total="false" empty-message="No items sold in this period">
+            <template #col-qty="{ item }">{{ qty(item.qty) }}</template>
+            <template #col-amount="{ item }"><b>{{ fmt(item.amount) }}</b></template>
+            <template #col-cost="{ item }">{{ fmt(item.cost) }}</template>
+            <template #col-profit="{ item }"><span :style="{ color: item.profit >= 0 ? '#047857' : '#dc2626' }">{{ fmt(item.profit) }}</span></template>
+            <template #col-share="{ item }">
+              <div style="display: flex; align-items: center; gap: 6px"><div class="bar"><div :style="{ width: item.share + '%' }"></div></div>{{ item.share }}%</div>
+            </template>
+            <template #actions><span></span></template>
+          </DataTable>
         </div>
-        <div class="space-y-4">
-          <div class="bg-white rounded-xl border border-gray-200 p-4">
-            <h3 class="font-semibold mb-3">Expenses</h3>
-            <div v-for="e in data.expenses_by_category" :key="e.category" class="flex justify-between text-sm py-1">
-              <span>{{ e.category }}</span><span>{{ fmt(e.amount) }}</span>
-            </div>
-            <div v-if="!data.expenses_by_category.length" class="text-sm text-gray-400">No expenses entered. Add them in Expenses.</div>
+        <StickyTotalRow
+          :columns="[{ key: 'amount', label: 'Sales' }, { key: 'profit', label: 'Profit' }]"
+          :totals="{ amount: itemRows.reduce((s, i) => s + i.amount, 0), profit: itemRows.reduce((s, i) => s + i.profit, 0) }"
+          :row-count="itemRows.length"
+          :formatters="{ amount: (v: any) => 'Sales ' + fmt(v), profit: (v: any) => 'Profit ' + fmt(v) }"
+          :total-pages="1"
+        />
+      </template>
+
+      <!-- ============ CASH & STAFF ============ -->
+      <div v-if="tab === 'cash'" class="mp-grid-3">
+        <div class="mp-card mp-card-pad">
+          <div class="mp-card-title">Payments received</div>
+          <div v-for="p in r.by_payment_method" :key="p.payment_method || 'x'" class="mp-line"><span>{{ paymentLabel(p.payment_method, settings) }} <span class="mp-muted">({{ p.orders }})</span></span><b>{{ fmt(p.amount) }}</b></div>
+          <div v-if="!r.by_payment_method.length" class="mp-muted">No payments</div>
+        </div>
+        <div class="mp-card mp-card-pad">
+          <div class="mp-card-title">Day-end cash check</div>
+          <div class="mp-line"><span>Cash expected</span><b>{{ fmt(cashExpected) }}</b></div>
+          <div class="mp-field" style="margin: 8px 0"><label class="mp-label">Cash counted in drawer</label><input v-model.number="cashCounted" type="number" class="mp-input" /></div>
+          <div v-if="cashCounted !== null && (cashCounted as any) !== ''" class="mp-line" style="font-weight: 800" :style="{ color: cashDiff === 0 ? '#047857' : '#dc2626' }">
+            <span>{{ cashDiff === 0 ? 'Balanced ✓' : cashDiff > 0 ? 'Extra cash' : 'Cash short' }}</span><span>{{ fmt(Math.abs(cashDiff)) }}</span>
           </div>
-          <div class="bg-white rounded-xl border border-gray-200 p-4">
-            <h3 class="font-semibold mb-3">By cashier</h3>
-            <div v-for="c in data.by_cashier" :key="c.cashier || 'x'" class="flex justify-between text-sm py-1">
-              <span>{{ c.cashier || '-' }} <span class="text-gray-400">({{ c.orders }})</span></span>
-              <span>{{ fmt(c.amount) }}<span v-if="Number(c.discounts) > 0" class="text-xs text-red-500"> · disc {{ fmt(c.discounts) }}</span></span>
-            </div>
+          <p class="mp-muted" style="margin-top: 6px">Expenses paid from the drawer are not subtracted.</p>
+        </div>
+        <div class="mp-card mp-card-pad">
+          <div class="mp-card-title">By cashier</div>
+          <div v-for="c in r.by_cashier" :key="c.cashier || 'x'" class="mp-line">
+            <span>{{ c.cashier || '—' }} <span class="mp-muted">({{ c.orders }})</span></span>
+            <span><b>{{ fmt(c.amount) }}</b><span v-if="Number(c.discounts)" style="color: #dc2626; font-size: 11px"> · disc {{ fmt(c.discounts) }}</span></span>
           </div>
+        </div>
+        <div class="mp-card mp-card-pad">
+          <div class="mp-card-title">Order types</div>
+          <div v-for="m in r.by_order_type" :key="m.order_type" class="mp-line"><span>{{ typeLabel(m.order_type) }} <span class="mp-muted">({{ m.orders }})</span></span><b>{{ fmt(m.amount) }}</b></div>
+        </div>
+        <div class="mp-card mp-card-pad mp-span-2">
+          <div class="mp-card-title">Expenses</div>
+          <div v-for="e in r.expenses_by_category" :key="e.category" class="mp-line"><span>{{ e.category }}</span><b>{{ fmt(e.amount) }}</b></div>
+          <div v-if="!r.expenses_by_category.length" class="mp-muted">No expenses entered for this period.</div>
         </div>
       </div>
     </template>
@@ -139,39 +114,71 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import SimpleChart from '@/components/charts/SimpleChart.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
+import { todayIso } from '@/api/staff';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
 const { settings, loadSettings } = useRestaurant();
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const presets = [
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: '7 days' },
   { key: 'month', label: 'This month' },
 ];
+const tabs = [
+  { key: 'summary', label: 'Summary' },
+  { key: 'items', label: 'Items' },
+  { key: 'cash', label: 'Cash & staff' },
+];
+const itemColumns = [
+  { key: 'name', label: 'Item' },
+  { key: 'qty', label: 'Sold', align: 'right' },
+  { key: 'amount', label: 'Sales', align: 'right' },
+  { key: 'cost', label: 'Food cost', align: 'right' },
+  { key: 'profit', label: 'Profit', align: 'right' },
+  { key: 'share', label: 'Share of sales' },
+];
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const preset = ref('today');
-const from = ref(iso(new Date()));
-const to = ref(iso(new Date()));
-const data = ref<any>(null);
+const tab = ref('summary');
+const from = ref(todayIso());
+const to = ref(todayIso());
+const r = ref<any>(null);
 const loading = ref(false);
 const cashCounted = ref<number | null>(null);
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
-const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) + '%' : '-');
-const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
-const methodLabel = (k?: string | null) => paymentLabel(k, settings.value);
-const cashExpected = computed(() => Number(data.value?.by_payment_method?.find((p: any) => p.payment_method === 'cash')?.amount || 0));
+const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
+const typeLabel = (k: string) => ORDER_TYPE_LABELS[k] || k;
+const dayShort = (s: string) => new Date(String(s).substring(0, 10) + 'T00:00:00').toLocaleDateString('en-PK', { day: 'numeric', month: 'short' });
+
+const t = computed(() => r.value?.totals || {});
+const costs = computed(() => Number(t.value.food_cost || 0) + Number(t.value.expenses || 0) + Number(t.value.wastage || 0));
+const margin = computed(() => (Number(t.value.sales) > 0 ? Math.round((Number(t.value.net_profit) / Number(t.value.sales)) * 100) : 0));
+const cashExpected = computed(() => Number(r.value?.by_payment_method?.find((p: any) => p.payment_method === 'cash')?.amount || 0));
 const cashDiff = computed(() => Math.round(((Number(cashCounted.value) || 0) - cashExpected.value) * 100) / 100);
+const itemRows = computed(() => {
+  const list = (r.value?.top_items || []).map((i: any, idx: number) => ({
+    id: idx + 1, name: i.name, qty: Number(i.qty), amount: Number(i.amount), cost: Number(i.cost), profit: Number(i.amount) - Number(i.cost), share: 0,
+  }));
+  const total = list.reduce((s: number, i: any) => s + i.amount, 0);
+  list.forEach((i: any) => (i.share = total > 0 ? Math.round((i.amount / total) * 100) : 0));
+  return list;
+});
 
 function applyPreset(key: string) {
   preset.value = key;
   const now = new Date();
-  if (key === 'today') { from.value = to.value = iso(now); }
+  if (key === 'today') from.value = to.value = iso(now);
   if (key === 'yesterday') { const y = new Date(now); y.setDate(y.getDate() - 1); from.value = to.value = iso(y); }
   if (key === 'week') { const s = new Date(now); s.setDate(s.getDate() - 6); from.value = iso(s); to.value = iso(now); }
   if (key === 'month') { from.value = iso(new Date(now.getFullYear(), now.getMonth(), 1)); to.value = iso(now); }
@@ -181,8 +188,7 @@ function applyPreset(key: string) {
 async function load() {
   loading.value = true;
   try {
-    const res = await restaurantApi.getSummary({ from: from.value, to: to.value });
-    data.value = res.data.data;
+    r.value = (await restaurantApi.getSummary({ from: from.value, to: to.value })).data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load report'), 'error');
   } finally {
@@ -199,3 +205,8 @@ onMounted(async () => {
   load();
 });
 </script>
+
+<style scoped>
+.bar { width: 80px; height: 6px; background: #f3f4f6; border-radius: 999px; overflow: hidden; }
+.bar > div { height: 100%; background: #059669; }
+</style>

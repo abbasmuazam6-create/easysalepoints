@@ -115,6 +115,7 @@ import api from '@/api';
 // COMPONENT IMPORTS
 // ============================================================
 import Dashboard from '@/views/dashboard/Dashboard.vue';
+import DashboardSwitch from '@/views/dashboard/DashboardSwitch.vue';
 import POS from '@/views/sales/POS.vue';
 import ProductsList from '@/views/products/List.vue';
 import DamagedItems from '@/views/products/Damaged.vue';
@@ -409,23 +410,23 @@ const INVENTORY_MENU_ITEM = {
 //    every other shop type keeps the exact menu below)
 // ============================================================
 const RESTAURANT_MENU_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(Dashboard) },
-  { id: 'rest-pos', label: 'Restaurant POS', tabLabel: 'Restaurant POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
+  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(DashboardSwitch) },
+  { id: 'rest-pos', label: 'New Order (POS)', tabLabel: 'POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
   { id: 'rest-orders', label: 'Orders & Bills', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
   { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
   { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
   INVENTORY_MENU_ITEM,
-  // Reused general modules (not fodder-specific): customer & supplier khata
+  // Reused general modules (not fodder-specific): customer & supplier khata in one place
   {
-    id: 'customers',
-    label: 'Customers / Khata',
-    icon: 'fa-regular fa-user',
+    id: 'khata',
+    label: 'Khata (Udhaar)',
+    icon: 'fa-solid fa-book',
     children: [
-      { id: 'customers-list', label: 'List & Ledger', tabLabel: 'Customers List', icon: 'fa-solid fa-list-ul', path: '/dashboard/customers', component: markRaw(Customers) },
-      { id: 'customers-receipts', label: 'Receipts', tabLabel: 'Customer Receipts', icon: 'fa-regular fa-credit-card', path: '/dashboard/customers/receipts', component: markRaw(CustomerReceipts) },
+      { id: 'customers-list', label: 'Customers', tabLabel: 'Customers List', icon: 'fa-regular fa-user', path: '/dashboard/customers', component: markRaw(Customers) },
+      { id: 'customers-receipts', label: 'Receive payment', tabLabel: 'Customer Receipts', icon: 'fa-regular fa-credit-card', path: '/dashboard/customers/receipts', component: markRaw(CustomerReceipts) },
+      { id: 'suppliers', label: 'Suppliers', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
     ],
   },
-  { id: 'suppliers', label: 'Suppliers / Khata', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
   { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
   {
     id: 'staff',
@@ -437,7 +438,7 @@ const RESTAURANT_MENU_ITEMS = [
       { id: 'staff-salaries', label: 'Salaries & Advances', tabLabel: 'Salaries', icon: 'fa-solid fa-money-check-dollar', path: '/dashboard/staff/salaries', component: markRaw(StaffSalaries) },
     ],
   },
-  { id: 'rest-reports', label: 'Reports & Profit', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
+  { id: 'rest-reports', label: 'Reports', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
   {
     id: 'settings',
     label: 'Settings',

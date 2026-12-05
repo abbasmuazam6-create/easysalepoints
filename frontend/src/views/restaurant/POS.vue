@@ -9,7 +9,7 @@
             v-model="search"
             type="text"
             placeholder="Search menu..."
-            class="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+            class="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>
         <button class="px-3 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50" @click="loadMenu" title="Refresh menu">
@@ -51,7 +51,7 @@
             v-for="it in visibleItems"
             :key="it.id"
             class="group relative rounded-xl border text-left overflow-hidden transition select-none"
-            :class="it.is_available ? 'border-gray-200 hover:border-red-300 hover:shadow-md cursor-pointer bg-white' : 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed'"
+            :class="it.is_available ? 'border-gray-200 hover:border-emerald-300 hover:shadow-md cursor-pointer bg-white' : 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed'"
             @click="addToCart(it)"
           >
             <div class="h-24 w-full flex items-center justify-center text-3xl" :style="{ background: tileColor(it) }">
@@ -62,7 +62,7 @@
               <div class="text-sm font-semibold text-gray-800 leading-tight line-clamp-2">{{ it.name }}</div>
               <div v-if="it.name_ur" class="text-xs text-gray-500 mt-0.5" dir="rtl">{{ it.name_ur }}</div>
               <div class="mt-1 flex items-center justify-between">
-                <span class="text-sm font-bold text-red-600">{{ fmt(it.price) }}</span>
+                <span class="text-sm font-bold text-emerald-700">{{ fmt(it.price) }}</span>
                 <span class="text-[10px] text-gray-400">/{{ it.unit }}</span>
               </div>
             </div>
@@ -92,7 +92,7 @@
             v-for="o in openOrders"
             :key="o.id"
             class="shrink-0 px-3 py-1.5 rounded-lg border text-xs text-left"
-            :class="editingOrder?.id === o.id ? 'border-red-500 bg-red-50' : 'border-gray-200 hover:bg-gray-50'"
+            :class="editingOrder?.id === o.id ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:bg-gray-50'"
             @click="loadOrderIntoCart(o)"
           >
             <div class="font-bold text-gray-800">#{{ o.token_label }}</div>
@@ -106,7 +106,7 @@
       <div class="p-3 border-b border-gray-100 space-y-2">
         <div class="flex items-center justify-between">
           <span class="text-sm font-semibold text-gray-800">
-            <template v-if="editingOrder">Editing token <span class="text-red-600">#{{ editingOrder.token_label }}</span></template>
+            <template v-if="editingOrder">Editing token <span class="text-emerald-700">#{{ editingOrder.token_label }}</span></template>
             <template v-else>New order</template>
           </span>
           <button v-if="editingOrder || cart.length" class="text-xs text-gray-500 hover:text-red-600" @click="resetCart">
@@ -199,7 +199,7 @@
             <i class="fa-solid fa-fire-burner mr-1"></i>{{ editingOrder ? 'Update & KOT' : 'Send to Kitchen' }}
           </button>
           <button
-            class="py-3 rounded-lg font-semibold text-sm bg-red-600 text-white hover:bg-red-700 disabled:opacity-40"
+            class="py-3 rounded-lg font-semibold text-sm bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"
             :disabled="!cart.length || saving"
             @click="openPay"
           >
@@ -226,7 +226,7 @@
             v-for="m in paymentMethods"
             :key="m.key"
             class="py-2 rounded-lg border text-sm font-medium"
-            :class="payMethod === m.key ? 'border-red-600 bg-red-50 text-red-700' : 'border-gray-200 hover:bg-gray-50'"
+            :class="payMethod === m.key ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-gray-200 hover:bg-gray-50'"
             @click="payMethod = m.key"
           >{{ m.label }}</button>
           <button
@@ -284,7 +284,7 @@
           <p class="text-xs text-gray-400">Check the merchant phone / SoundBox, then confirm.</p>
         </div>
         <button
-          class="w-full py-3 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700 disabled:opacity-40"
+          class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-40"
           :disabled="saving || (payMethod === 'cash' && changeDue < 0) || (payMethod === CREDIT_METHOD && !creditCustomer)"
           @click="confirmPay"
         >

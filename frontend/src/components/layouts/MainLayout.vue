@@ -188,7 +188,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { useTabStore } from '@/stores/tabs';
 import { useToastStore } from '@/stores/toast';
-import Dashboard from '@/views/dashboard/Dashboard.vue'; 
+// DashboardSwitch shows the existing Dashboard for every shop type except restaurant
+import Dashboard from '@/views/dashboard/DashboardSwitch.vue'; 
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import AppSidebar from '@/components/navigation/AppSidebar.vue';
 import api from '@/api';

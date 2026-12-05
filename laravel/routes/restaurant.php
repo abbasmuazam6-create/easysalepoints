@@ -52,6 +52,9 @@ Route::prefix('restaurant')->group(function () {
     Route::middleware('permission:restaurant-kitchen.view')->get('/kitchen/orders', [RestaurantOrderController::class, 'index']);
     Route::middleware('permission:restaurant-kitchen.view')->post('/orders/{id}/kitchen-status', [RestaurantOrderController::class, 'kitchenStatus'])->whereNumber('id');
 
+    // Dashboard (money parts only for users with restaurant-reports.view)
+    Route::get('/dashboard', [RestaurantReportController::class, 'dashboard']);
+
     // Reports
     Route::middleware('permission:restaurant-reports.view')->get('/reports/summary', [RestaurantReportController::class, 'summary']);
 });
