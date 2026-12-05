@@ -1,182 +1,185 @@
 <template>
-  <div class="p-4 space-y-4">
-    <div class="flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-gray-200">
-      <div class="flex gap-1 p-1 bg-gray-100 rounded-lg">
-        <button v-for="t in tabs" :key="t.key" class="px-3 py-1.5 rounded-md text-sm" :class="tab === t.key ? 'bg-white shadow font-semibold' : 'text-gray-600'" @click="switchTab(t.key)">{{ t.label }}</button>
+  <div class="mp-page">
+    <div class="mp-toolbar">
+      <div class="mp-tabs">
+        <button v-for="t in tabs" :key="t.key" class="mp-tab" :class="{ active: tab === t.key }" @click="switchTab(t.key)">{{ t.label }}</button>
       </div>
       <template v-if="tab === 'payroll'">
-        <input v-model="period" type="month" :max="monthIso()" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" @change="loadSlips" />
-        <div class="flex-1"></div>
-        <button class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold disabled:opacity-40" :disabled="busy" @click="generate">
-          <i class="fa-solid fa-gears mr-1"></i>Generate {{ monthLabel(period) }} salaries
-        </button>
-      </template>
-      <template v-if="tab === 'advances'">
-        <div class="flex-1"></div>
-        <button class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold" @click="showAdvance = true"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Give advance</button>
+        <input v-model="period" type="month" :max="monthIso()" class="mp-input" @change="loadSlips" />
+        <span class="mp-muted">{{ monthLabel(period) }}</span>
       </template>
     </div>
 
-    <!-- ============ PAYROLL ============ -->
+    <!-- ============ MONTHLY SALARIES ============ -->
     <template v-if="tab === 'payroll'">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Salary slips</div><div class="text-xl font-bold">{{ slips.length }}</div></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Total net salary</div><div class="text-xl font-bold">{{ money(totals.net) }}</div></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Paid</div><div class="text-xl font-bold text-green-700">{{ money(totals.paid) }}</div></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Remaining</div><div class="text-xl font-bold text-red-600">{{ money(totals.net - totals.paid) }}</div></div>
+      <ActionBar
+        :actions="payrollActions"
+        :selected-count="selectedIds.length"
+        :all-selected="allSelected"
+        :loading="loading"
+        @toggle-all="toggleAll"
+        @refresh="loadSlips"
+        @generate="generate"
+        @pay-selected="paySelected"
+        @print-selected="selectedRows.forEach(printSlip)"
+      />
+      <div v-if="notGenerated > 0 && slips.length" class="mp-hint">{{ notGenerated }} active staff member(s) have no slip for {{ monthLabel(period) }} yet. Click “Generate” to add them (existing slips are not changed).</div>
+      <div class="mp-grow">
+        <DataTable
+          :data="pageRows"
+          :columns="slipColumns"
+          :selectable="true"
+          :selected-ids="selectedIds"
+          :loading="loading"
+          :show-total="false"
+          :empty-message="`No salary slips for ${monthLabel(period)}. Click “Generate salaries”.`"
+          @update:selected-ids="selectedIds = $event"
+        >
+          <template #col-name="{ item }"><b>{{ item.member?.name }}</b><div class="mp-muted" style="font-size: 10px">{{ item.member?.type?.name }}</div></template>
+          <template #col-basic_salary="{ item }">{{ money(item.basic_salary) }}</template>
+          <template #col-attendance="{ item }"><span style="font-size: 11px">P {{ item.present_days }} · A {{ item.absent_days }} · H {{ item.half_days }} · L {{ item.leave_days }}</span></template>
+          <template #col-cuts="{ item }">
+            <span style="color: #dc2626; font-size: 11px">
+              <span v-if="n(item.absent_deduction)">Attendance −{{ money(item.absent_deduction) }}<br /></span>
+              <span v-if="n(item.advance_deduction)">Advance −{{ money(item.advance_deduction) }}<br /></span>
+              <span v-if="n(item.other_deduction)">Other −{{ money(item.other_deduction) }}</span>
+              <span v-if="!n(item.absent_deduction) && !n(item.advance_deduction) && !n(item.other_deduction)" class="mp-muted">—</span>
+            </span>
+          </template>
+          <template #col-bonus="{ item }">{{ n(item.bonus) ? money(item.bonus) : '—' }}</template>
+          <template #col-net_salary="{ item }"><b>{{ money(item.net_salary) }}</b></template>
+          <template #col-paid_amount="{ item }"><span style="color: #047857">{{ money(item.paid_amount) }}</span></template>
+          <template #col-status="{ item }"><span class="mp-badge" :class="statusCls(item.status)">{{ item.status }}</span></template>
+          <template #actions="{ item }">
+            <button v-if="item.status !== 'paid'" class="mp-act mp-act-pay" @click="openPay(item)">Pay</button>
+            <button v-if="editable(item)" class="mp-act mp-act-edit" @click="openEdit(item)">Edit</button>
+            <button class="mp-act mp-act-view" @click="printSlip(item)">Print</button>
+            <button v-if="editable(item)" class="mp-act mp-act-delete" @click="deleteSlip(item)">Delete</button>
+          </template>
+        </DataTable>
       </div>
-      <div v-if="notGenerated > 0 && slips.length" class="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2">
-        {{ notGenerated }} active staff member(s) have no slip for this month yet. Click “Generate” to add them (existing slips are not touched).
-      </div>
-      <div class="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
-            <tr>
-              <th class="text-left px-3 py-2">Staff</th>
-              <th class="text-right px-3 py-2">Basic</th>
-              <th class="text-center px-3 py-2">P / A / H / L</th>
-              <th class="text-right px-3 py-2">Attendance cut</th>
-              <th class="text-right px-3 py-2">Advance cut</th>
-              <th class="text-right px-3 py-2">Bonus</th>
-              <th class="text-right px-3 py-2">Other cut</th>
-              <th class="text-right px-3 py-2">Net</th>
-              <th class="text-right px-3 py-2">Paid</th>
-              <th class="text-left px-3 py-2">Status</th>
-              <th class="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="11" class="text-center py-10 text-gray-400">Loading...</td></tr>
-            <tr v-else-if="!slips.length"><td colspan="11" class="text-center py-10 text-gray-400">No salary slips for {{ monthLabel(period) }}. Click “Generate”.</td></tr>
-            <tr v-for="s in slips" :key="s.id" class="border-t border-gray-100">
-              <td class="px-3 py-2"><div class="font-medium">{{ s.member?.name }}</div><div class="text-xs text-gray-400">{{ s.member?.type?.name }}</div></td>
-              <td class="px-3 py-2 text-right">{{ money(s.basic_salary) }}</td>
-              <td class="px-3 py-2 text-center text-xs">{{ s.present_days }} / {{ s.absent_days }} / {{ s.half_days }} / {{ s.leave_days }}</td>
-              <td class="px-3 py-2 text-right text-red-600">{{ n(s.absent_deduction) ? '−' + money(s.absent_deduction) : '-' }}</td>
-              <td class="px-3 py-2 text-right text-red-600">{{ n(s.advance_deduction) ? '−' + money(s.advance_deduction) : '-' }}</td>
-              <td class="px-3 py-2 text-right">
-                <input v-if="editable(s)" v-model.number="edits[s.id].bonus" type="number" min="0" class="w-20 text-right border border-gray-200 rounded px-1" @change="saveEdit(s)" />
-                <span v-else>{{ n(s.bonus) ? money(s.bonus) : '-' }}</span>
-              </td>
-              <td class="px-3 py-2 text-right">
-                <input v-if="editable(s)" v-model.number="edits[s.id].other_deduction" type="number" min="0" class="w-20 text-right border border-gray-200 rounded px-1" @change="saveEdit(s)" />
-                <span v-else>{{ n(s.other_deduction) ? money(s.other_deduction) : '-' }}</span>
-              </td>
-              <td class="px-3 py-2 text-right font-bold">{{ money(s.net_salary) }}</td>
-              <td class="px-3 py-2 text-right text-green-700">{{ money(s.paid_amount) }}</td>
-              <td class="px-3 py-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="statusCls(s.status)">{{ s.status }}</span></td>
-              <td class="px-3 py-2 text-right whitespace-nowrap">
-                <button v-if="s.status !== 'paid'" class="px-2 py-1 text-xs rounded bg-green-600 text-white hover:bg-green-700" @click="openPay(s)">Pay</button>
-                <button class="ml-1 px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" title="Print pay slip" @click="printSlip(s)"><i class="fa-solid fa-print"></i></button>
-                <button v-if="editable(s)" class="ml-1 px-2 py-1 text-xs rounded border border-red-200 text-red-600 hover:bg-red-50" title="Delete (generate again later)" @click="deleteSlip(s)"><i class="fa-solid fa-trash"></i></button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <StickyTotalRow
+        :columns="[{ key: 'net', label: 'Net' }, { key: 'paid', label: 'Paid' }, { key: 'due', label: 'Due' }]"
+        :totals="slipTotals"
+        :row-count="pageRows.length"
+        :total-items="slips.length"
+        :formatters="{ net: (v: any) => 'Net ' + money(v), paid: (v: any) => 'Paid ' + money(v), due: (v: any) => 'Remaining ' + money(v) }"
+        :per-page="perPage"
+        :current-page="page"
+        :total-pages="totalPages"
+        @update:perPage="setPerPage"
+        @pageChange="goToPage"
+      />
     </template>
 
     <!-- ============ ADVANCES ============ -->
-    <div v-if="tab === 'advances'" class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-xs uppercase text-gray-500">
-          <tr><th class="text-left px-3 py-2">Date</th><th class="text-left px-3 py-2">Staff</th><th class="text-right px-3 py-2">Amount</th><th class="text-left px-3 py-2">Method</th><th class="text-left px-3 py-2">Note</th><th class="text-left px-3 py-2">Status</th><th></th></tr>
-        </thead>
-        <tbody>
-          <tr v-if="!advances.length"><td colspan="7" class="text-center py-10 text-gray-400">No advances</td></tr>
-          <tr v-for="a in advances" :key="a.id" class="border-t border-gray-100">
-            <td class="px-3 py-2">{{ a.date }}</td>
-            <td class="px-3 py-2">{{ a.member?.name }}</td>
-            <td class="px-3 py-2 text-right font-semibold">{{ money(a.amount) }}</td>
-            <td class="px-3 py-2">{{ a.payment_method }}</td>
-            <td class="px-3 py-2 text-gray-500">{{ a.notes || '' }}</td>
-            <td class="px-3 py-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="a.payslip_id ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'">{{ a.payslip_id ? 'Deducted' : 'Pending' }}</span></td>
-            <td class="px-3 py-2 text-right"><button v-if="!a.payslip_id" class="text-xs text-red-500" @click="deleteAdvance(a)"><i class="fa-solid fa-trash"></i></button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- ============ SETTINGS ============ -->
-    <div v-if="tab === 'settings' && settings" class="bg-white rounded-xl border border-gray-200 p-4 space-y-4 max-w-3xl text-sm">
-      <label class="flex items-center gap-2 text-base font-semibold">
-        <input v-model="settings.deductions_enabled" type="checkbox" /> Cut salary for attendance (absent / half day / extra leave)
-      </label>
-      <div class="grid grid-cols-2 gap-3" :class="settings.deductions_enabled ? '' : 'opacity-50 pointer-events-none'">
-        <label class="flex items-center gap-2"><input v-model="settings.deduct_absent_days" type="checkbox" /> Deduct absent days</label>
-        <label class="flex items-center gap-2"><input v-model="settings.deduct_half_days" type="checkbox" /> Deduct half days</label>
-        <label>Half day counts as (days worked)
-          <input v-model.number="settings.half_day_value" type="number" step="0.25" min="0" max="1" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-        </label>
-        <label>Paid leaves per month (not deducted)
-          <input v-model.number="settings.paid_leaves_per_month" type="number" min="0" max="31" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-        </label>
-        <label>One day's pay =
-          <select v-model="settings.day_rate_basis" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg">
-            <option value="fixed">Salary ÷ fixed number of days</option>
-            <option value="month_days">Salary ÷ days in that month</option>
-          </select>
-        </label>
-        <label v-if="settings.day_rate_basis === 'fixed'">Fixed number of days
-          <input v-model.number="settings.day_rate_days" type="number" min="1" max="31" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-        </label>
-        <label class="col-span-2">Days with no attendance entry count as
-          <select v-model="settings.unmarked_days_as" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg">
-            <option value="present">Present (only marked absences are cut)</option>
-            <option value="absent">Absent (every day must be marked)</option>
-          </select>
-        </label>
+    <template v-if="tab === 'advances'">
+      <ActionBar :actions="[{ key: 'add', label: '+ Give advance', event: 'add' }]" :selected-count="0" :all-selected="false" :loading="loading" @refresh="loadAdvances" @add="showAdvance = true" />
+      <div class="mp-grow">
+        <DataTable :data="advances" :columns="advanceColumns" :loading="loading" :show-total="false" empty-message="No advances">
+          <template #col-member="{ item }"><b>{{ item.member?.name }}</b></template>
+          <template #col-amount="{ item }"><b>{{ money(item.amount) }}</b></template>
+          <template #col-status="{ item }"><span class="mp-badge" :class="item.payslip_id ? 'mp-badge-green' : 'mp-badge-amber'">{{ item.payslip_id ? 'Deducted' : 'Pending' }}</span></template>
+          <template #actions="{ item }"><button v-if="!item.payslip_id" class="mp-act mp-act-delete" @click="deleteAdvance(item)">Delete</button></template>
+        </DataTable>
       </div>
-      <hr />
-      <label class="flex items-center gap-2"><input v-model="settings.deduct_advances_automatically" type="checkbox" /> Deduct pending advances automatically from the next salary</label>
-      <label class="flex items-center gap-2"><input v-model="settings.record_as_expense" type="checkbox" /> Add salary and advance payments to Expenses (so profit is correct)</label>
-      <div class="grid grid-cols-2 gap-3">
-        <label>Salary expense category<input v-model="settings.salary_expense_category" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" /></label>
-        <label>Advance expense category<input v-model="settings.advance_expense_category" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" /></label>
-      </div>
-      <p class="text-xs text-gray-500">Changes apply to salary slips generated or recalculated after saving. Paid slips never change.</p>
-      <button class="px-6 py-2.5 rounded-xl bg-red-600 text-white font-bold" :disabled="busy" @click="saveSettings">Save settings</button>
-    </div>
+      <StickyTotalRow
+        :columns="[{ key: 'pending', label: 'Pending' }, { key: 'all', label: 'All' }]"
+        :totals="{ pending: advances.filter((a) => !a.payslip_id).reduce((s, a) => s + n(a.amount), 0), all: advances.reduce((s, a) => s + n(a.amount), 0) }"
+        :row-count="advances.length"
+        :formatters="{ pending: (v: any) => 'Pending ' + money(v), all: (v: any) => 'All advances ' + money(v) }"
+        :total-pages="1"
+      />
+    </template>
 
-    <!-- ============ PAY MODAL ============ -->
-    <div v-if="payFor" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="payFor = null">
-      <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3">
-        <h3 class="text-lg font-bold">Pay salary – {{ payFor.member?.name }}</h3>
-        <div class="text-sm text-gray-600">{{ monthLabel(payFor.period) }} · Net {{ money(payFor.net_salary) }} · Remaining <b>{{ money(remaining(payFor)) }}</b></div>
-        <label class="block text-sm">Amount<input v-model.number="pay.amount" type="number" min="1" class="mt-1 w-full px-3 py-2 border rounded-lg text-lg font-bold" /></label>
-        <label class="block text-sm">Method
-          <select v-model="pay.payment_method" class="mt-1 w-full px-3 py-2 border rounded-lg">
-            <option value="cash">Cash</option><option value="bank">Bank transfer</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option>
-          </select>
+    <!-- ============ SETTINGS (full width) ============ -->
+    <div v-if="tab === 'settings' && settings" class="mp-grid-2">
+      <div class="mp-card mp-card-pad">
+        <div class="mp-card-title"><font-awesome-icon icon="fa-solid fa-user-clock" /> Attendance deductions</div>
+        <label style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 10px">
+          <input v-model="settings.deductions_enabled" type="checkbox" /> Cut salary for attendance (absent / half day / extra leave)
         </label>
-        <label class="block text-sm">Reference (optional)<input v-model="pay.reference" class="mt-1 w-full px-3 py-2 border rounded-lg" /></label>
-        <button class="w-full py-2.5 rounded-xl bg-green-600 text-white font-bold disabled:opacity-40" :disabled="busy || !pay.amount" @click="confirmPay">Confirm payment</button>
+        <div class="mp-grid-2" :style="settings.deductions_enabled ? '' : 'opacity: .45; pointer-events: none'">
+          <label class="mp-muted"><input v-model="settings.deduct_absent_days" type="checkbox" /> Deduct absent days</label>
+          <label class="mp-muted"><input v-model="settings.deduct_half_days" type="checkbox" /> Deduct half days</label>
+          <div class="mp-field"><label class="mp-label">Half day counts as (days worked)</label><input v-model.number="settings.half_day_value" type="number" step="0.25" min="0" max="1" class="mp-input" /></div>
+          <div class="mp-field"><label class="mp-label">Paid leaves per month</label><input v-model.number="settings.paid_leaves_per_month" type="number" min="0" max="31" class="mp-input" /></div>
+          <div class="mp-field">
+            <label class="mp-label">One day's pay =</label>
+            <select v-model="settings.day_rate_basis" class="mp-select"><option value="fixed">Salary ÷ fixed days</option><option value="month_days">Salary ÷ days in month</option></select>
+          </div>
+          <div v-if="settings.day_rate_basis === 'fixed'" class="mp-field"><label class="mp-label">Fixed days</label><input v-model.number="settings.day_rate_days" type="number" min="1" max="31" class="mp-input" /></div>
+          <div class="mp-field mp-span-2">
+            <label class="mp-label">Days with no attendance entry count as</label>
+            <select v-model="settings.unmarked_days_as" class="mp-select"><option value="present">Present (only marked absences are cut)</option><option value="absent">Absent (every day must be marked)</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="mp-card mp-card-pad">
+        <div class="mp-card-title"><font-awesome-icon icon="fa-solid fa-money-check-dollar" /> Advances &amp; accounts</div>
+        <label class="mp-muted" style="display: block; margin-bottom: 8px"><input v-model="settings.deduct_advances_automatically" type="checkbox" /> Deduct pending advances automatically from the next salary</label>
+        <label class="mp-muted" style="display: block; margin-bottom: 10px"><input v-model="settings.record_as_expense" type="checkbox" /> Add salary and advance payments to Expenses (so profit is correct)</label>
+        <div class="mp-grid-2">
+          <div class="mp-field"><label class="mp-label">Salary expense category</label><input v-model="settings.salary_expense_category" class="mp-input" /></div>
+          <div class="mp-field"><label class="mp-label">Advance expense category</label><input v-model="settings.advance_expense_category" class="mp-input" /></div>
+        </div>
+        <p class="mp-muted" style="margin-top: 10px">Changes apply to slips generated or recalculated after saving. Paid slips never change.</p>
+      </div>
+      <div class="mp-span-2" style="display: flex; justify-content: flex-end">
+        <button class="mp-btn mp-btn-primary mp-btn-lg" :disabled="busy" @click="saveSettings"><font-awesome-icon icon="fa-solid fa-floppy-disk" /> Save settings</button>
       </div>
     </div>
 
-    <!-- ============ ADVANCE MODAL ============ -->
-    <div v-if="showAdvance" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="showAdvance = false">
-      <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3">
-        <h3 class="text-lg font-bold">Give advance</h3>
-        <label class="block text-sm">Staff
-          <select v-model="adv.staff_member_id" class="mt-1 w-full px-3 py-2 border rounded-lg">
-            <option :value="null">— Select —</option>
-            <option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option>
-          </select>
-        </label>
-        <label class="block text-sm">Amount<input v-model.number="adv.amount" type="number" min="1" class="mt-1 w-full px-3 py-2 border rounded-lg" /></label>
-        <label class="block text-sm">Date<input v-model="adv.date" type="date" :max="todayIso()" class="mt-1 w-full px-3 py-2 border rounded-lg" /></label>
-        <label class="block text-sm">Note<input v-model="adv.notes" class="mt-1 w-full px-3 py-2 border rounded-lg" /></label>
-        <button class="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy || !adv.staff_member_id || !adv.amount" @click="saveAdvance">Save advance</button>
+    <!-- Pay -->
+    <AppModal :model-value="!!payFor" :title="payFor ? `Pay salary · ${payFor.member?.name}` : ''" size="sm" @update:model-value="payFor = null">
+      <template v-if="payFor">
+        <p class="mp-muted" style="margin-bottom: 8px">{{ monthLabel(payFor.period) }} · Net {{ money(payFor.net_salary) }} · Remaining <b>{{ money(remaining(payFor)) }}</b></p>
+        <div class="mp-field" style="margin-bottom: 8px"><label class="mp-label">Amount</label><input v-model.number="pay.amount" type="number" min="1" class="mp-input" /></div>
+        <div class="mp-field" style="margin-bottom: 8px">
+          <label class="mp-label">Method</label>
+          <select v-model="pay.payment_method" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank transfer</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+        </div>
+        <div class="mp-field"><label class="mp-label">Reference (optional)</label><input v-model="pay.reference" class="mp-input" /></div>
+      </template>
+      <template #footer><button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || !pay.amount" @click="confirmPay">Confirm payment</button></template>
+    </AppModal>
+
+    <!-- Edit bonus / deduction -->
+    <AppModal :model-value="!!editFor" :title="editFor ? `Adjust slip · ${editFor.member?.name}` : ''" size="sm" @update:model-value="editFor = null">
+      <div class="mp-grid-2">
+        <div class="mp-field"><label class="mp-label">Bonus</label><input v-model.number="edit.bonus" type="number" min="0" class="mp-input" /></div>
+        <div class="mp-field"><label class="mp-label">Other deduction</label><input v-model.number="edit.other_deduction" type="number" min="0" class="mp-input" /></div>
+        <div class="mp-field mp-span-2"><label class="mp-label">Note</label><input v-model="edit.notes" class="mp-input" /></div>
       </div>
-    </div>
+      <template #footer><button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy" @click="saveEdit">Recalculate</button></template>
+    </AppModal>
+
+    <!-- Advance -->
+    <AppModal v-model="showAdvance" title="Give advance" size="sm">
+      <div class="mp-field" style="margin-bottom: 8px">
+        <label class="mp-label">Staff</label>
+        <select v-model="adv.staff_member_id" class="mp-select"><option :value="null">— Select —</option><option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option></select>
+      </div>
+      <div class="mp-grid-2">
+        <div class="mp-field"><label class="mp-label">Amount</label><input v-model.number="adv.amount" type="number" min="1" class="mp-input" /></div>
+        <div class="mp-field"><label class="mp-label">Date</label><input v-model="adv.date" type="date" :max="todayIso()" class="mp-input" /></div>
+        <div class="mp-field mp-span-2"><label class="mp-label">Note</label><input v-model="adv.notes" class="mp-input" /></div>
+      </div>
+      <template #footer><button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || !adv.staff_member_id || !adv.amount" @click="saveAdvance">Save advance</button></template>
+    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import '@/styles/module-pages.css';
+import { ref, computed, onMounted } from 'vue';
+import ActionBar from '@/components/common/ActionBar.vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import AppModal from '@/components/common/AppModal.vue';
 import { staffApi, monthIso, monthLabel, todayIso, type Payslip, type StaffSettings } from '@/api/staff';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
+import { useClientTable } from '@/composables/useClientTable';
 import { useShopStore } from '@/stores/shop';
 import { useToastStore } from '@/stores/toast';
 
@@ -188,21 +191,43 @@ const tabs = [
   { key: 'advances', label: 'Advances' },
   { key: 'settings', label: 'Settings' },
 ];
+const payrollActions = [
+  { key: 'add', label: 'Generate salaries', event: 'generate' },
+  { key: 'pay', label: 'Pay selected', event: 'pay-selected', requiresSelection: true },
+  { key: 'edit', label: 'Print selected', event: 'print-selected', requiresSelection: true },
+];
+const slipColumns = [
+  { key: 'name', label: 'Staff' },
+  { key: 'basic_salary', label: 'Basic', align: 'right' },
+  { key: 'attendance', label: 'Attendance' },
+  { key: 'cuts', label: 'Deductions' },
+  { key: 'bonus', label: 'Bonus', align: 'right' },
+  { key: 'net_salary', label: 'Net', align: 'right' },
+  { key: 'paid_amount', label: 'Paid', align: 'right' },
+  { key: 'status', label: 'Status' },
+];
+const advanceColumns = [
+  { key: 'date', label: 'Date' },
+  { key: 'member', label: 'Staff' },
+  { key: 'amount', label: 'Amount', align: 'right' },
+  { key: 'payment_method', label: 'Method' },
+  { key: 'notes', label: 'Note' },
+  { key: 'status', label: 'Status' },
+];
+
 const tab = ref('payroll');
-// Default to last month: salaries are normally made after the month ends
-const period = ref(monthIso(-1));
+const period = ref(monthIso(-1)); // salaries are normally made after the month ends
 const slips = ref<Payslip[]>([]);
-const totals = ref({ net: 0, paid: 0 });
 const notGenerated = ref(0);
-const edits = reactive<Record<number, { bonus: number; other_deduction: number }>>({});
 const advances = ref<any[]>([]);
 const members = ref<any[]>([]);
 const settings = ref<StaffSettings | null>(null);
 const loading = ref(false);
 const busy = ref(false);
-
 const payFor = ref<Payslip | null>(null);
 const pay = ref({ amount: 0, payment_method: 'cash', reference: '' });
+const editFor = ref<Payslip | null>(null);
+const edit = ref({ bonus: 0, other_deduction: 0, notes: '' });
 const showAdvance = ref(false);
 const adv = ref({ staff_member_id: null as number | null, amount: 0, date: todayIso(), notes: '' });
 
@@ -210,8 +235,14 @@ const money = (v: any) => fmtMoney(v);
 const n = (v: any) => Number(v || 0);
 const remaining = (s: Payslip) => Math.round((n(s.net_salary) - n(s.paid_amount)) * 100) / 100;
 const editable = (s: Payslip) => s.status === 'draft' && n(s.paid_amount) === 0;
-const statusCls = (s: string) =>
-  s === 'paid' ? 'bg-green-100 text-green-700' : s === 'partial' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600';
+const statusCls = (s: string) => (s === 'paid' ? 'mp-badge-green' : s === 'partial' ? 'mp-badge-amber' : 'mp-badge-gray');
+
+const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(slips as any, 50);
+const slipTotals = computed(() => {
+  const net = sum('net_salary' as any, slips.value as any);
+  const paid = sum('paid_amount' as any, slips.value as any);
+  return { net, paid, due: Math.round((net - paid) * 100) / 100 };
+});
 
 function switchTab(key: string) {
   tab.value = key;
@@ -222,12 +253,9 @@ function switchTab(key: string) {
 async function loadSlips() {
   loading.value = true;
   try {
-    const res = await staffApi.getPayslips(period.value);
-    const d = res.data.data;
+    const d = (await staffApi.getPayslips(period.value)).data.data;
     slips.value = d.payslips;
-    totals.value = d.totals;
     notGenerated.value = d.not_generated;
-    d.payslips.forEach((s: Payslip) => (edits[s.id] = { bonus: n(s.bonus), other_deduction: n(s.other_deduction) }));
   } catch (e) {
     showToast(apiError(e, 'Could not load salaries'), 'error');
   } finally {
@@ -238,8 +266,7 @@ async function loadSlips() {
 async function generate() {
   busy.value = true;
   try {
-    const res = await staffApi.generate(period.value);
-    showToast(res.data.message, 'success');
+    showToast((await staffApi.generate(period.value)).data.message, 'success');
     loadSlips();
   } catch (e) {
     showToast(apiError(e), 'error');
@@ -248,12 +275,21 @@ async function generate() {
   }
 }
 
-async function saveEdit(s: Payslip) {
+function openEdit(s: Payslip) {
+  editFor.value = s;
+  edit.value = { bonus: n(s.bonus), other_deduction: n(s.other_deduction), notes: s.notes || '' };
+}
+async function saveEdit() {
+  if (!editFor.value) return;
+  busy.value = true;
   try {
-    await staffApi.updatePayslip(s.id, edits[s.id]);
+    await staffApi.updatePayslip(editFor.value.id, { bonus: edit.value.bonus, other_deduction: edit.value.other_deduction, notes: edit.value.notes || null });
+    editFor.value = null;
     loadSlips();
   } catch (e) {
     showToast(apiError(e), 'error');
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -271,7 +307,11 @@ function openPay(s: Payslip) {
   payFor.value = s;
   pay.value = { amount: remaining(s), payment_method: 'cash', reference: '' };
 }
-
+function paySelected() {
+  const due = (selectedRows.value as Payslip[]).filter((s) => s.status !== 'paid');
+  if (!due.length) return showToast('Selected slips are already paid', 'info');
+  openPay(due[0]);
+}
 async function confirmPay() {
   if (!payFor.value) return;
   busy.value = true;
@@ -288,15 +328,17 @@ async function confirmPay() {
 }
 
 async function loadAdvances() {
+  loading.value = true;
   try {
     const [a, m] = await Promise.all([staffApi.getAdvances(), staffApi.getMembers({ active: 1 })]);
     advances.value = a.data.data;
     members.value = m.data.data;
   } catch (e) {
     showToast(apiError(e), 'error');
+  } finally {
+    loading.value = false;
   }
 }
-
 async function saveAdvance() {
   busy.value = true;
   try {
@@ -311,7 +353,6 @@ async function saveAdvance() {
     busy.value = false;
   }
 }
-
 async function deleteAdvance(a: any) {
   if (!window.confirm('Delete this advance? Its expense entry is removed too.')) return;
   try {
@@ -329,7 +370,6 @@ async function loadSettings() {
     showToast(apiError(e), 'error');
   }
 }
-
 async function saveSettings() {
   if (!settings.value) return;
   busy.value = true;
@@ -347,7 +387,7 @@ function printSlip(s: Payslip) {
   const shop = (shopStore as any).currentShop?.name || '';
   const esc = (v: any) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
   const row = (l: string, v: any, b = false) => `<tr><td>${l}</td><td style="text-align:right;${b ? 'font-weight:700' : ''}">${esc(money(v))}</td></tr>`;
-  const payments = (s.payments || []).map((p) => `<tr><td>${esc(p.paid_on)} (${esc(p.payment_method)})</td><td style="text-align:right">${esc(money(p.amount))}</td></tr>`).join('');
+  const payments = (s.payments || []).map((p) => `<tr><td>Paid ${esc(p.paid_on)} (${esc(p.payment_method)})</td><td style="text-align:right">${esc(money(p.amount))}</td></tr>`).join('');
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pay slip</title>
     <style>body{font-family:Arial,sans-serif;padding:24px;max-width:520px;margin:auto}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee}h2,h3{margin:4px 0}</style></head><body>
     <h2>${esc(shop)}</h2><h3>Salary slip – ${esc(monthLabel(s.period))}</h3>

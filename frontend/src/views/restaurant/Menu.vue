@@ -1,193 +1,210 @@
 <template>
-  <div class="p-4 space-y-4">
-    <!-- Empty-menu helper -->
-    <div v-if="!loading && !categories.length" class="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <div class="font-semibold text-amber-900">Your menu is empty</div>
-        <div class="text-sm text-amber-800">Start from a sample BBQ &amp; karahi menu (every item and price is editable), or add your own categories below.</div>
-      </div>
-      <button class="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 disabled:opacity-50" :disabled="busy" @click="loadStarter">
-        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Load starter menu
-      </button>
+  <div class="mp-page">
+    <ActionBar
+      :actions="actions"
+      :selected-count="selectedIds.length"
+      :all-selected="allSelected"
+      :loading="loading"
+      @toggle-all="toggleAll"
+      @refresh="load"
+      @add="openItem()"
+      @categories="showCategories = true"
+      @sold-out="bulkAvailability(false)"
+      @available="bulkAvailability(true)"
+      @delete="bulkDelete"
+    />
+
+    <div v-if="!loading && !categories.length" class="mp-hint" style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+      <span><b>Your menu is empty.</b> Start from a sample BBQ &amp; karahi menu (every item and price is editable), or add categories and items.</span>
+      <button class="mp-btn mp-btn-primary" :disabled="busy" @click="loadStarter"><font-awesome-icon icon="fa-solid fa-wand-magic-sparkles" /> Load starter menu</button>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4">
-      <!-- ============ CATEGORIES ============ -->
-      <div class="bg-white rounded-xl border border-gray-200 p-3 space-y-3 h-fit">
-        <div class="font-semibold text-gray-800">Categories</div>
-        <form class="space-y-2" @submit.prevent="saveCategory">
-          <input v-model="catForm.name" placeholder="Name (e.g. BBQ)" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" required />
-          <input v-model="catForm.name_ur" placeholder="Urdu name (optional)" dir="rtl" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
-          <div class="flex gap-2">
-            <input v-model="catForm.color" type="color" class="h-9 w-12 rounded border border-gray-200" title="Tile colour" />
-            <button class="flex-1 py-2 rounded-lg bg-gray-900 text-white text-sm" :disabled="busy">{{ catForm.id ? 'Update' : 'Add category' }}</button>
-            <button v-if="catForm.id" type="button" class="px-3 rounded-lg border border-gray-200 text-sm" @click="resetCat">Cancel</button>
-          </div>
-        </form>
-        <div class="divide-y divide-gray-100">
-          <div
-            class="flex items-center justify-between py-2 px-2 rounded cursor-pointer"
-            :class="filterCat === null ? 'bg-gray-100' : 'hover:bg-gray-50'"
-            @click="filterCat = null"
-          >
-            <span class="text-sm font-medium">All items</span><span class="text-xs text-gray-500">{{ items.length }}</span>
-          </div>
-          <div
-            v-for="c in categories"
-            :key="c.id"
-            class="flex items-center gap-2 py-2 px-2 rounded cursor-pointer group"
-            :class="filterCat === c.id ? 'bg-gray-100' : 'hover:bg-gray-50'"
-            @click="filterCat = c.id"
-          >
-            <span class="w-3 h-3 rounded-full shrink-0" :style="{ background: c.color || '#9CA3AF' }"></span>
-            <span class="flex-1 text-sm">{{ c.name }} <span v-if="c.name_ur" class="text-gray-400" dir="rtl">{{ c.name_ur }}</span></span>
-            <span class="text-xs text-gray-500">{{ c.items_count }}</span>
-            <button class="text-xs text-gray-400 hover:text-gray-800 opacity-0 group-hover:opacity-100" @click.stop="editCat(c)"><i class="fa-solid fa-pen"></i></button>
-            <button class="text-xs text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100" @click.stop="deleteCat(c)"><i class="fa-solid fa-trash"></i></button>
-          </div>
-        </div>
+    <div class="mp-toolbar">
+      <div class="mp-tabs" style="flex-wrap: wrap">
+        <button class="mp-tab" :class="{ active: filterCat === null }" @click="filterCat = null">All ({{ items.length }})</button>
+        <button v-for="c in categories" :key="c.id" class="mp-tab" :class="{ active: filterCat === c.id }" @click="filterCat = c.id">
+          <span class="dot" :style="{ background: c.color || '#9ca3af' }"></span>{{ c.name }} ({{ c.items_count || 0 }})
+        </button>
       </div>
+      <input v-model="search" class="mp-input" style="min-width: 200px" placeholder="Search items…" />
+      <label class="mp-muted"><input v-model="soldOutOnly" type="checkbox" /> Sold out only</label>
+    </div>
 
-      <!-- ============ ITEMS ============ -->
-      <div class="bg-white rounded-xl border border-gray-200">
-        <div class="p-3 flex flex-wrap items-center gap-2 border-b border-gray-100">
-          <input v-model="search" placeholder="Search items..." class="flex-1 min-w-[180px] px-3 py-2 border border-gray-200 rounded-lg text-sm" />
-          <button class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700" @click="openItem()">
-            <i class="fa-solid fa-plus mr-1"></i>Add item
+    <div class="mp-grow">
+      <DataTable
+        :data="pageRows"
+        :columns="columns"
+        :selectable="true"
+        :selected-ids="selectedIds"
+        :loading="loading"
+        :show-total="false"
+        empty-message="No menu items"
+        @update:selected-ids="selectedIds = $event"
+      >
+        <template #col-name="{ item }">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span class="mp-thumb">
+              <img v-if="item.image_url" :src="mediaUrl(item.image_url) || ''" style="width: 100%; height: 100%; object-fit: cover" />
+              <font-awesome-icon v-else icon="fa-solid fa-utensils" />
+            </span>
+            <div>
+              <div style="font-weight: 600">{{ item.name }}</div>
+              <div class="mp-muted" style="font-size: 10px"><span v-if="item.name_ur" dir="rtl">{{ item.name_ur }} · </span>per {{ item.unit }}<span v-if="item.allow_decimal_qty"> (by weight)</span></div>
+            </div>
+          </div>
+        </template>
+        <template #col-category="{ item }">{{ item.category?.name || '—' }}</template>
+        <template #col-price="{ item }"><b>{{ fmt(item.price) }}</b></template>
+        <template #col-cost_price="{ item }">{{ item.cost_price != null ? fmt(item.cost_price) : '—' }}</template>
+        <template #col-margin="{ item }">
+          <span v-if="item.cost_price != null" :style="{ color: marginPct(item) < 30 ? '#dc2626' : '#047857', fontWeight: 600 }">{{ marginPct(item) }}%</span>
+          <span v-else class="mp-muted">—</span>
+        </template>
+        <template #col-is_available="{ item }">
+          <button class="mp-badge" :class="item.is_available ? 'mp-badge-green' : 'mp-badge-gray'" style="border: none; cursor: pointer" @click="toggle(item)">
+            {{ item.is_available ? 'Available' : 'Sold out' }}
           </button>
-        </div>
-        <table class="w-full text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
-            <tr>
-              <th class="text-left px-3 py-2">Item</th>
-              <th class="text-left px-3 py-2">Category</th>
-              <th class="text-right px-3 py-2">Price</th>
-              <th class="text-right px-3 py-2">Cost</th>
-              <th class="text-right px-3 py-2">Margin</th>
-              <th class="text-center px-3 py-2">Available</th>
-              <th class="text-right px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="7" class="text-center py-10 text-gray-400">Loading...</td></tr>
-            <tr v-else-if="!shownItems.length"><td colspan="7" class="text-center py-10 text-gray-400">No items</td></tr>
-            <tr v-for="it in shownItems" :key="it.id" class="border-t border-gray-100 hover:bg-gray-50">
-              <td class="px-3 py-2">
-                <div class="flex items-center gap-2">
-                  <div class="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center text-xs text-gray-400">
-                    <img v-if="it.image_url" :src="mediaUrl(it.image_url) || ''" class="w-full h-full object-cover" />
-                    <i v-else class="fa-solid fa-image"></i>
-                  </div>
-                  <div>
-                    <div class="font-medium">{{ it.name }}</div>
-                    <div class="text-xs text-gray-500"><span v-if="it.name_ur" dir="rtl">{{ it.name_ur }} · </span>per {{ it.unit }}<span v-if="it.allow_decimal_qty"> (by weight)</span></div>
-                  </div>
-                </div>
-              </td>
-              <td class="px-3 py-2 text-gray-600">{{ it.category?.name || '-' }}</td>
-              <td class="px-3 py-2 text-right font-semibold">{{ fmt(it.price) }}</td>
-              <td class="px-3 py-2 text-right text-gray-500">{{ it.cost_price != null ? fmt(it.cost_price) : '-' }}</td>
-              <td class="px-3 py-2 text-right" :class="marginPct(it) < 30 ? 'text-red-600' : 'text-green-700'">{{ it.cost_price != null ? marginPct(it) + '%' : '-' }}</td>
-              <td class="px-3 py-2 text-center">
-                <button class="px-2 py-0.5 rounded-full text-xs font-semibold" :class="it.is_available ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'" @click="toggle(it)">
-                  {{ it.is_available ? 'Yes' : 'Sold out' }}
-                </button>
-              </td>
-              <td class="px-3 py-2 text-right whitespace-nowrap">
-                <button class="px-2 py-1 text-xs rounded border border-amber-200 text-amber-700 hover:bg-amber-50" title="Recipe (ingredients from stock)" @click="openRecipe(it)"><i class="fa-solid fa-mortar-pestle"></i></button>
-                <button class="ml-1 px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" @click="openItem(it)"><i class="fa-solid fa-pen"></i></button>
-                <button class="ml-1 px-2 py-1 text-xs rounded border border-red-200 text-red-600 hover:bg-red-50" @click="deleteItem(it)"><i class="fa-solid fa-trash"></i></button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        </template>
+        <template #actions="{ item }">
+          <button class="mp-act mp-act-warn" title="Recipe (ingredients from stock)" @click="openRecipe(item)">Recipe</button>
+          <button class="mp-act mp-act-edit" @click="openItem(item)">Edit</button>
+          <button class="mp-act mp-act-delete" @click="deleteItems([item])">Delete</button>
+        </template>
+      </DataTable>
     </div>
 
-    <!-- ============ RECIPE MODAL ============ -->
-    <div v-if="recipeFor" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="recipeFor = null">
-      <div class="bg-white rounded-2xl w-full max-w-xl p-5 space-y-3 text-sm">
-        <div class="flex items-center justify-between">
-          <h3 class="text-lg font-bold">Recipe – {{ recipeFor.name }} <span class="text-sm font-normal text-gray-500">(per 1 {{ recipeFor.unit }})</span></h3>
-          <button class="text-gray-400 hover:text-gray-700" @click="recipeFor = null"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <p class="text-xs text-gray-500">Ingredients are deducted from stock when a bill is paid. The item's cost price is updated from this recipe.</p>
-        <div v-if="!stockItems.length" class="p-3 rounded-lg bg-amber-50 text-amber-800">Add stock items first in Inventory › Stock Items.</div>
-        <div v-for="(l, i) in recipeLines" :key="i" class="flex items-center gap-2">
-          <select v-model="l.product_id" class="flex-1 px-2 py-1.5 border border-gray-200 rounded">
-            <option :value="0">— Stock item —</option>
-            <option v-for="s in stockItems" :key="s.id" :value="s.id">{{ s.name }} ({{ s.unit }})</option>
-          </select>
-          <input v-model.number="l.quantity" type="number" min="0" step="any" class="w-24 text-right px-2 py-1.5 border border-gray-200 rounded" />
-          <span class="w-10 text-xs text-gray-500">{{ stockUnit(l.product_id) }}</span>
-          <span class="w-24 text-right text-gray-600">{{ fmt(lineCost(l)) }}</span>
-          <button class="text-gray-400 hover:text-red-600" @click="recipeLines.splice(i, 1)"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <button class="text-red-600 font-semibold" @click="recipeLines.push({ product_id: 0, quantity: 0 })"><i class="fa-solid fa-plus mr-1"></i>Add ingredient</button>
-        <div class="flex justify-between items-center border-t border-gray-100 pt-3">
-          <div>Food cost per {{ recipeFor.unit }}: <b>{{ fmt(recipeCost) }}</b>
-            <span class="ml-2" :class="recipeMargin < 30 ? 'text-red-600' : 'text-green-700'">margin {{ recipeMargin }}%</span>
-          </div>
-          <button class="px-5 py-2 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy" @click="saveRecipe">Save recipe</button>
-        </div>
-      </div>
-    </div>
+    <StickyTotalRow
+      :columns="totalColumns"
+      :totals="totals"
+      :row-count="pageRows.length"
+      :total-items="shownItems.length"
+      :formatters="{ available: (v: any) => v + ' available', soldOut: (v: any) => v + ' sold out', margin: (v: any) => 'Avg margin ' + v + '%' }"
+      :per-page="perPage"
+      :current-page="page"
+      :total-pages="totalPages"
+      @update:perPage="setPerPage"
+      @pageChange="goToPage"
+    />
 
     <!-- ============ ITEM MODAL ============ -->
-    <div v-if="showItem" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="showItem = false">
-      <form class="bg-white rounded-2xl w-full max-w-lg p-5 space-y-3" @submit.prevent="saveItem">
-        <div class="flex items-center justify-between">
-          <h3 class="text-lg font-bold">{{ itemForm.id ? 'Edit item' : 'Add item' }}</h3>
-          <button type="button" class="text-gray-400 hover:text-gray-700" @click="showItem = false"><i class="fa-solid fa-xmark"></i></button>
+    <AppModal v-model="showItem" :title="itemForm.id ? 'Edit menu item' : 'Add menu item'" size="lg">
+      <form id="menu-item-form" class="mp-grid-2" @submit.prevent="saveItem">
+        <div class="mp-span-2 mp-field">
+          <label class="mp-label">Photo</label>
+          <ImageUpload v-model="photo" :current-url="itemForm.image_url" @error="(m: string) => showToast(m, 'warning')" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <label class="col-span-2 text-sm">Name *
-            <input v-model="itemForm.name" required class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-          </label>
-          <label class="col-span-2 text-sm">Urdu name
-            <input v-model="itemForm.name_ur" dir="rtl" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-          </label>
-          <label class="text-sm">Category
-            <select v-model="itemForm.category_id" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg">
-              <option :value="null">— None —</option>
-              <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
-          </label>
-          <label class="text-sm">Sold per (unit)
-            <input v-model="itemForm.unit" list="units" placeholder="plate" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-            <datalist id="units"><option v-for="u in units" :key="u" :value="u" /></datalist>
-          </label>
-          <label class="text-sm">Sale price *
-            <input v-model.number="itemForm.price" type="number" min="0" step="any" required class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-          </label>
-          <label class="text-sm">Cost price (for profit)
-            <input v-model.number="itemForm.cost_price" type="number" min="0" step="any" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" />
-          </label>
-          <label class="col-span-2 flex items-center gap-2 text-sm">
-            <input v-model="itemForm.allow_decimal_qty" type="checkbox" /> Sold by weight (allow 0.5, 1.25 ... e.g. fish per kg)
-          </label>
-          <label class="col-span-2 flex items-center gap-2 text-sm">
-            <input v-model="itemForm.is_available" type="checkbox" /> Available for sale
-          </label>
-          <label class="col-span-2 text-sm">Photo (JPG / PNG / WebP, up to 3 MB)
-            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="mt-1 w-full text-sm" @change="pickPhoto" />
-          </label>
+        <div class="mp-field"><label class="mp-label">Name *</label><input v-model="itemForm.name" required class="mp-input" /></div>
+        <div class="mp-field"><label class="mp-label">Urdu name</label><input v-model="itemForm.name_ur" dir="rtl" class="mp-input" /></div>
+        <div class="mp-field">
+          <label class="mp-label">Category</label>
+          <select v-model="itemForm.category_id" class="mp-select">
+            <option :value="null">— None —</option>
+            <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
         </div>
-        <button class="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy">Save</button>
+        <div class="mp-field">
+          <label class="mp-label">Sold per (unit)</label>
+          <input v-model="itemForm.unit" list="menu-units" placeholder="plate" class="mp-input" />
+          <datalist id="menu-units"><option v-for="u in units" :key="u" :value="u" /></datalist>
+        </div>
+        <div class="mp-field"><label class="mp-label">Sale price *</label><input v-model.number="itemForm.price" type="number" min="0" step="any" required class="mp-input" /></div>
+        <div class="mp-field">
+          <label class="mp-label">Cost price <span class="mp-muted">(auto from recipe if set)</span></label>
+          <input v-model.number="itemForm.cost_price" type="number" min="0" step="any" class="mp-input" />
+        </div>
+        <label class="mp-span-2 mp-muted"><input v-model="itemForm.allow_decimal_qty" type="checkbox" /> Sold by weight (allows 0.5, 1.25 … e.g. fish per kg)</label>
+        <label class="mp-span-2 mp-muted"><input v-model="itemForm.is_available" type="checkbox" /> Available for sale</label>
       </form>
-    </div>
+      <template #footer>
+        <div style="display: flex; justify-content: flex-end; gap: 8px">
+          <button class="mp-btn mp-btn-ghost" @click="showItem = false">Cancel</button>
+          <button class="mp-btn mp-btn-primary" type="submit" form="menu-item-form" :disabled="busy">Save item</button>
+        </div>
+      </template>
+    </AppModal>
+
+    <!-- ============ CATEGORIES MODAL ============ -->
+    <AppModal v-model="showCategories" title="Menu categories" size="md">
+      <form class="mp-toolbar" style="margin-bottom: 10px" @submit.prevent="saveCategory">
+        <input v-model="catForm.color" type="color" style="width: 34px; height: 28px; border: 1px solid #d1d5db; border-radius: 4px" title="Tile colour" />
+        <input v-model="catForm.name" required class="mp-input" style="flex: 1" placeholder="Category name (e.g. BBQ)" />
+        <input v-model="catForm.name_ur" dir="rtl" class="mp-input" style="width: 120px" placeholder="اردو" />
+        <button class="mp-btn mp-btn-primary" :disabled="busy">{{ catForm.id ? 'Update' : 'Add' }}</button>
+        <button v-if="catForm.id" type="button" class="mp-btn mp-btn-ghost" @click="resetCat">Cancel</button>
+      </form>
+      <div v-if="!categories.length" class="mp-empty">No categories yet</div>
+      <div v-for="c in categories" :key="c.id" class="mp-line">
+        <span><span class="dot" :style="{ background: c.color || '#9ca3af' }"></span>{{ c.name }} <span v-if="c.name_ur" class="mp-muted" dir="rtl">{{ c.name_ur }}</span> <span class="mp-muted">· {{ c.items_count || 0 }} items</span></span>
+        <span>
+          <button class="mp-act mp-act-edit" @click="editCat(c)">Edit</button>
+          <button class="mp-act mp-act-delete" @click="deleteCat(c)">Delete</button>
+        </span>
+      </div>
+    </AppModal>
+
+    <!-- ============ RECIPE MODAL ============ -->
+    <AppModal :model-value="!!recipeFor" :title="recipeFor ? `Recipe · ${recipeFor.name} (per 1 ${recipeFor.unit})` : ''" size="lg" @update:model-value="recipeFor = null">
+      <p class="mp-muted" style="margin-bottom: 8px">Ingredients are taken from stock when a bill is paid. The item's cost price follows this recipe.</p>
+      <div v-if="!stockItems.length" class="mp-hint">Add stock items first in Inventory › Stock Items.</div>
+      <div v-for="(l, i) in recipeLines" :key="i" class="mp-toolbar" style="margin-bottom: 6px">
+        <select v-model="l.product_id" class="mp-select" style="flex: 1">
+          <option :value="0">— Stock item —</option>
+          <option v-for="s in stockItems" :key="s.id" :value="s.id">{{ s.name }} ({{ s.unit }})</option>
+        </select>
+        <input v-model.number="l.quantity" type="number" min="0" step="any" class="mp-input" style="width: 90px; text-align: right" />
+        <span class="mp-muted" style="width: 40px">{{ stockUnit(l.product_id) }}</span>
+        <span style="width: 90px; text-align: right">{{ fmt(lineCost(l)) }}</span>
+        <button class="mp-act mp-act-delete" @click="recipeLines.splice(i, 1)">✕</button>
+      </div>
+      <button class="mp-btn mp-btn-light" @click="recipeLines.push({ product_id: 0, quantity: 0 })"><font-awesome-icon icon="fa-solid fa-plus" /> Add ingredient</button>
+      <template #footer>
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <span>Food cost <b>{{ fmt(recipeCost) }}</b> · <span :style="{ color: recipeMargin < 30 ? '#dc2626' : '#047857' }">margin {{ recipeMargin }}%</span></span>
+          <button class="mp-btn mp-btn-primary" :disabled="busy" @click="saveRecipe">Save recipe</button>
+        </div>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
+import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
+import ActionBar from '@/components/common/ActionBar.vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import AppModal from '@/components/common/AppModal.vue';
+import ImageUpload from '@/components/common/ImageUpload.vue';
 import { restaurantApi, mediaUrl, money, apiError, type MenuCategory, type MenuItem } from '@/api/restaurant';
-import { useRestaurant } from '@/composables/useRestaurant';
 import { inventoryApi, type StockItem } from '@/api/inventory';
+import { useRestaurant } from '@/composables/useRestaurant';
+import { useClientTable } from '@/composables/useClientTable';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
 const { settings, loadSettings } = useRestaurant();
+
+const actions = [
+  { key: 'add', label: '+ Add item', event: 'add' },
+  { key: 'edit', label: 'Categories', event: 'categories' },
+  { key: 'pay', label: 'Mark available', event: 'available', requiresSelection: true },
+  { key: 'revert', label: 'Mark sold out', event: 'sold-out', requiresSelection: true },
+  { key: 'delete', label: 'Delete', event: 'delete', requiresSelection: true },
+];
+const columns = [
+  { key: 'name', label: 'Item' },
+  { key: 'category', label: 'Category' },
+  { key: 'price', label: 'Price', align: 'right' },
+  { key: 'cost_price', label: 'Cost', align: 'right' },
+  { key: 'margin', label: 'Margin', align: 'right' },
+  { key: 'is_available', label: 'Status', align: 'center' },
+];
+const totalColumns = [
+  { key: 'available', label: 'Available' },
+  { key: 'soldOut', label: 'Sold out' },
+  { key: 'margin', label: 'Avg margin' },
+];
+const units = ['plate', 'half', 'full', 'piece', 'kg', 'bottle', 'cup', 'glass', 'serving'];
 
 const categories = ref<MenuCategory[]>([]);
 const items = ref<MenuItem[]>([]);
@@ -195,22 +212,17 @@ const loading = ref(false);
 const busy = ref(false);
 const filterCat = ref<number | null>(null);
 const search = ref('');
-const units = ['plate', 'half', 'full', 'piece', 'kg', 'bottle', 'cup', 'glass', 'serving'];
-
-const catForm = ref<{ id?: number; name: string; name_ur: string; color: string }>({ name: '', name_ur: '', color: '#DC2626' });
+const soldOutOnly = ref(false);
+const showCategories = ref(false);
+const catForm = ref<{ id?: number; name: string; name_ur: string; color: string }>({ name: '', name_ur: '', color: '#059669' });
 
 const showItem = ref(false);
 const photo = ref<File | null>(null);
 const emptyItem = () => ({
   id: undefined as number | undefined,
-  name: '',
-  name_ur: '',
-  category_id: filterCat.value as number | null,
-  unit: 'plate',
-  price: null as number | null,
-  cost_price: null as number | null,
-  allow_decimal_qty: false,
-  is_available: true,
+  name: '', name_ur: '', category_id: filterCat.value as number | null, unit: 'plate',
+  price: null as number | null, cost_price: null as number | null,
+  allow_decimal_qty: false, is_available: true, image_url: null as string | null,
 });
 const itemForm = ref(emptyItem());
 
@@ -225,8 +237,18 @@ const shownItems = computed(() => {
   const s = search.value.trim().toLowerCase();
   return items.value.filter((it) =>
     (filterCat.value === null || it.category_id === filterCat.value) &&
+    (!soldOutOnly.value || !it.is_available) &&
     (!s || it.name.toLowerCase().includes(s) || (it.name_ur || '').includes(search.value.trim()))
   );
+});
+const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage } = useClientTable(shownItems, 50);
+const totals = computed(() => {
+  const withCost = shownItems.value.filter((i) => i.cost_price != null && Number(i.price) > 0);
+  return {
+    available: shownItems.value.filter((i) => i.is_available).length,
+    soldOut: shownItems.value.filter((i) => !i.is_available).length,
+    margin: withCost.length ? Math.round(withCost.reduce((s, i) => s + marginPct(i), 0) / withCost.length) : '—',
+  };
 });
 
 async function load() {
@@ -245,8 +267,7 @@ async function load() {
 async function loadStarter() {
   busy.value = true;
   try {
-    const res = await restaurantApi.addStarterMenu();
-    showToast(res.data.message, 'success');
+    showToast((await restaurantApi.addStarterMenu()).data.message, 'success');
     await load();
   } catch (e) {
     showToast(apiError(e), 'error');
@@ -255,11 +276,12 @@ async function loadStarter() {
   }
 }
 
+// ---------------- Categories
 function resetCat() {
-  catForm.value = { name: '', name_ur: '', color: '#DC2626' };
+  catForm.value = { name: '', name_ur: '', color: '#059669' };
 }
 function editCat(c: MenuCategory) {
-  catForm.value = { id: c.id, name: c.name, name_ur: c.name_ur || '', color: c.color || '#DC2626' };
+  catForm.value = { id: c.id, name: c.name, name_ur: c.name_ur || '', color: c.color || '#059669' };
 }
 async function saveCategory() {
   busy.value = true;
@@ -286,47 +308,27 @@ async function deleteCat(c: MenuCategory) {
   }
 }
 
+// ---------------- Items
 function openItem(it?: MenuItem) {
   photo.value = null;
   itemForm.value = it
     ? {
-        id: it.id,
-        name: it.name,
-        name_ur: it.name_ur || '',
-        category_id: it.category_id,
-        unit: it.unit,
-        price: Number(it.price),
-        cost_price: it.cost_price != null ? Number(it.cost_price) : null,
-        allow_decimal_qty: it.allow_decimal_qty,
-        is_available: it.is_available,
+        id: it.id, name: it.name, name_ur: it.name_ur || '', category_id: it.category_id, unit: it.unit,
+        price: Number(it.price), cost_price: it.cost_price != null ? Number(it.cost_price) : null,
+        allow_decimal_qty: it.allow_decimal_qty, is_available: it.is_available, image_url: mediaUrl(it.image_url),
       }
     : emptyItem();
   showItem.value = true;
 }
 
-function pickPhoto(e: Event) {
-  const f = (e.target as HTMLInputElement).files?.[0] || null;
-  if (f && f.size > 3 * 1024 * 1024) {
-    showToast('Photo is larger than 3 MB', 'warning');
-    (e.target as HTMLInputElement).value = '';
-    return;
-  }
-  photo.value = f;
-}
-
 async function saveItem() {
   busy.value = true;
   try {
-    const { id, ...data } = itemForm.value;
+    const { id, image_url, ...data } = itemForm.value;
     const payload: any = { ...data, unit: data.unit || 'plate', cost_price: data.cost_price === null || (data.cost_price as any) === '' ? null : data.cost_price };
-    const res = id ? await restaurantApi.updateItem(id, payload) : await restaurantApi.createItem(payload);
-    const saved: MenuItem = res.data.data;
+    const saved: MenuItem = (id ? await restaurantApi.updateItem(id, payload) : await restaurantApi.createItem(payload)).data.data;
     if (photo.value) {
-      try {
-        await restaurantApi.uploadItemImage(saved.id, photo.value);
-      } catch (e) {
-        showToast(apiError(e, 'Item saved, but the photo upload failed'), 'warning');
-      }
+      await restaurantApi.uploadItemImage(saved.id, photo.value).catch((e) => showToast(apiError(e, 'Item saved, but the photo upload failed'), 'warning'));
     }
     showToast('Item saved', 'success');
     showItem.value = false;
@@ -340,26 +342,37 @@ async function saveItem() {
 
 async function toggle(it: MenuItem) {
   try {
-    const res = await restaurantApi.toggleItem(it.id);
-    it.is_available = res.data.data.is_available;
+    it.is_available = (await restaurantApi.toggleItem(it.id)).data.data.is_available;
   } catch (e) {
     showToast(apiError(e), 'error');
   }
 }
 
-async function deleteItem(it: MenuItem) {
-  if (!window.confirm(`Delete "${it.name}"? Old bills keep their own copy of the name and price.`)) return;
+async function bulkAvailability(available: boolean) {
+  const list = selectedRows.value.filter((i) => i.is_available !== available);
   try {
-    await restaurantApi.deleteItem(it.id);
+    for (const it of list) it.is_available = (await restaurantApi.toggleItem(it.id)).data.data.is_available;
+    showToast(`${list.length} item(s) marked ${available ? 'available' : 'sold out'}`, 'success');
+  } catch (e) {
+    showToast(apiError(e), 'error');
+  }
+}
+
+async function deleteItems(list: MenuItem[]) {
+  if (!list.length || !window.confirm(`Delete ${list.length} item(s)? Old bills keep their own copy of the name and price.`)) return;
+  try {
+    for (const it of list) await restaurantApi.deleteItem(it.id);
+    selectedIds.value = [];
     await load();
   } catch (e) {
     showToast(apiError(e), 'error');
   }
 }
+function bulkDelete() {
+  deleteItems(selectedRows.value);
+}
 
-// ------------------------------------------------------------
-// Recipes (Inventory module)
-// ------------------------------------------------------------
+// ---------------- Recipes (Inventory module)
 const recipeFor = ref<MenuItem | null>(null);
 const recipeLines = ref<Array<{ product_id: number; quantity: number }>>([]);
 const stockItems = ref<StockItem[]>([]);
@@ -406,3 +419,7 @@ onMounted(async () => {
   load();
 });
 </script>
+
+<style scoped>
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 5px; vertical-align: middle; }
+</style>

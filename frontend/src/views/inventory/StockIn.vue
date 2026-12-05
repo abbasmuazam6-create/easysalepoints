@@ -1,100 +1,176 @@
 <template>
-  <div class="p-4 space-y-4">
-    <!-- New stock-in bill -->
-    <div class="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
-      <h3 class="font-semibold text-gray-800"><i class="fa-solid fa-truck-ramp-box mr-1"></i>New stock-in (supplier bill)</h3>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-        <label>Supplier
-          <select v-model="form.supplier_id" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg">
+  <div class="mp-page">
+    <ActionBar
+      :actions="actions"
+      :selected-count="selectedIds.length"
+      :all-selected="allSelected"
+      :loading="loading"
+      @toggle-all="toggleAll"
+      @refresh="load"
+      @add="openNew"
+      @delete="bulkDelete"
+    />
+
+    <div class="mp-toolbar">
+      <div class="mp-tabs">
+        <button v-for="t in balanceTabs" :key="t.key" class="mp-tab" :class="{ active: balanceFilter === t.key }" @click="balanceFilter = t.key">{{ t.label }}</button>
+      </div>
+      <select v-model="supplierFilter" class="mp-select">
+        <option :value="null">All suppliers</option>
+        <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
+      </select>
+      <input v-model="search" class="mp-input" style="min-width: 200px" placeholder="Bill no, item…" />
+      <span class="mp-muted">Pay the remaining balance in <b>Supplier Bills</b> (full or half payment).</span>
+    </div>
+
+    <div class="mp-grow">
+      <DataTable
+        :data="pageRows"
+        :columns="columns"
+        :selectable="true"
+        :selected-ids="selectedIds"
+        :loading="loading"
+        :show-total="false"
+        empty-message="No stock-in bills yet. Click “+ New stock-in”."
+        @update:selected-ids="selectedIds = $event"
+      >
+        <template #col-purchase_date="{ item }">{{ (item.purchase_date || item.created_at || '').substring(0, 10) }}</template>
+        <template #col-supplier="{ item }">{{ item.supplier?.name || 'Cash purchase' }}</template>
+        <template #col-items="{ item }">
+          <div v-for="it in item.items" :key="it.id" style="font-size: 11px">
+            {{ qtyFmt(it.quantity_1 || it.quantity) }} {{ it.unit_1 || it.product?.unit }} {{ it.product?.name }} @ {{ money(it.cost_price) }}
+          </div>
+        </template>
+        <template #col-total="{ item }"><b>{{ money(item.total) }}</b></template>
+        <template #col-paid="{ item }"><span style="color: #047857">{{ money(item.paid) }}</span></template>
+        <template #col-balance="{ item }">
+          <span v-if="Number(item.balance) > 0" class="mp-badge mp-badge-red">{{ money(item.balance) }}</span>
+          <span v-else class="mp-badge mp-badge-green">Paid</span>
+        </template>
+        <template #actions="{ item }">
+          <button class="mp-act mp-act-delete" title="Delete bill and take the stock back out" @click="removeBills([item])">Delete</button>
+        </template>
+      </DataTable>
+    </div>
+
+    <StickyTotalRow
+      :columns="totalColumns"
+      :totals="totals"
+      :row-count="pageRows.length"
+      :total-items="shown.length"
+      :formatters="{ total: (v: any) => 'Total ' + money(v), paid: (v: any) => 'Paid ' + money(v), balance: (v: any) => 'Balance ' + money(v) }"
+      :per-page="perPage"
+      :current-page="page"
+      :total-pages="totalPages"
+      @update:perPage="setPerPage"
+      @pageChange="goToPage"
+    />
+
+    <!-- New stock-in -->
+    <AppModal v-model="showNew" title="New stock-in (supplier bill)" size="xl">
+      <div class="mp-grid-3" style="margin-bottom: 10px">
+        <div class="mp-field">
+          <label class="mp-label">Supplier</label>
+          <select v-model="form.supplier_id" class="mp-select">
             <option :value="null">— Cash purchase (no supplier) —</option>
             <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
-        </label>
-        <label>Supplier bill no.<input v-model="form.bill_number" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" /></label>
-        <label>Date<input v-model="form.date" type="date" :max="today" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" /></label>
-        <label>Note<input v-model="form.notes" class="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg" /></label>
+        </div>
+        <div class="mp-field"><label class="mp-label">Supplier bill no.</label><input v-model="form.bill_number" class="mp-input" /></div>
+        <div class="mp-field"><label class="mp-label">Date</label><input v-model="form.date" type="date" :max="today" class="mp-input" /></div>
       </div>
 
-      <table class="w-full text-sm">
-        <thead class="text-xs uppercase text-gray-500"><tr><th class="text-left py-1">Item</th><th class="text-right py-1 w-32">Quantity</th><th class="text-right py-1 w-36">Rate</th><th class="text-right py-1 w-32">Amount</th><th class="w-8"></th></tr></thead>
+      <table style="width: 100%; font-size: 12px; border-collapse: collapse">
+        <thead><tr style="color: #6b7280; text-align: left"><th style="padding: 4px">Item</th><th style="width: 130px; text-align: right">Quantity</th><th style="width: 120px; text-align: right">Rate</th><th style="width: 110px; text-align: right">Amount</th><th style="width: 30px"></th></tr></thead>
         <tbody>
-          <tr v-for="(l, i) in form.lines" :key="i" class="border-t border-gray-100">
-            <td class="py-1 pr-2">
-              <select v-model="l.product_id" class="w-full px-2 py-1.5 border border-gray-200 rounded" @change="pickItem(l)">
+          <tr v-for="(l, i) in form.lines" :key="i" style="border-top: 1px solid #f3f4f6">
+            <td style="padding: 4px 4px 4px 0">
+              <select v-model="l.product_id" class="mp-select" style="width: 100%" @change="pickItem(l)">
                 <option :value="null">— Select item —</option>
                 <option v-for="it in items" :key="it.id" :value="it.id">{{ it.name }} ({{ it.unit }})</option>
               </select>
             </td>
-            <td class="py-1"><div class="flex items-center gap-1"><input v-model.number="l.quantity" type="number" min="0" step="any" class="w-full text-right px-2 py-1.5 border border-gray-200 rounded" /><span class="text-xs text-gray-400 w-8">{{ unitOf(l.product_id) }}</span></div></td>
-            <td class="py-1 pl-2"><input v-model.number="l.unit_cost" type="number" min="0" step="any" class="w-full text-right px-2 py-1.5 border border-gray-200 rounded" /></td>
-            <td class="py-1 text-right font-semibold">{{ money(lineTotal(l)) }}</td>
-            <td class="py-1 text-right"><button class="text-gray-400 hover:text-red-600" @click="form.lines.splice(i, 1)"><i class="fa-solid fa-xmark"></i></button></td>
+            <td><div style="display: flex; gap: 4px; align-items: center"><input v-model.number="l.quantity" type="number" min="0" step="any" class="mp-input" style="width: 100%; text-align: right" /><span class="mp-muted" style="width: 30px">{{ unitOf(l.product_id) }}</span></div></td>
+            <td style="padding-left: 4px"><input v-model.number="l.unit_cost" type="number" min="0" step="any" class="mp-input" style="width: 100%; text-align: right" /></td>
+            <td style="text-align: right; font-weight: 600">{{ money(lineTotal(l)) }}</td>
+            <td style="text-align: right"><button class="mp-act mp-act-delete" @click="form.lines.splice(i, 1)">✕</button></td>
           </tr>
         </tbody>
       </table>
-      <button class="text-sm text-red-600 font-semibold" @click="addLine"><i class="fa-solid fa-plus mr-1"></i>Add line</button>
+      <button class="mp-btn mp-btn-light" style="margin-top: 6px" @click="addLine"><font-awesome-icon icon="fa-solid fa-plus" /> Add line</button>
 
-      <div class="flex flex-wrap justify-end gap-6 items-end text-sm border-t border-gray-100 pt-3">
-        <div class="text-right"><div class="text-gray-500">Subtotal</div><div class="font-semibold">{{ money(subtotal) }}</div></div>
-        <label class="text-right">Discount<input v-model.number="form.discount" type="number" min="0" class="block mt-1 w-28 text-right px-2 py-1.5 border border-gray-200 rounded" /></label>
-        <div class="text-right"><div class="text-gray-500">Bill total</div><div class="text-xl font-extrabold">{{ money(total) }}</div></div>
-        <label class="text-right">Paid now<input v-model.number="form.amount_paid" type="number" min="0" class="block mt-1 w-32 text-right px-2 py-1.5 border border-gray-200 rounded" /></label>
-        <label class="text-right">Method
-          <select v-model="form.payment_method" class="block mt-1 px-2 py-1.5 border border-gray-200 rounded"><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
-        </label>
-        <div class="text-right"><div class="text-gray-500">On supplier khata</div><div class="font-semibold" :class="balance > 0 ? 'text-red-600' : ''">{{ money(balance) }}</div></div>
-        <button class="px-6 py-2.5 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy || !validLines.length" @click="save">
-          <i class="fa-solid fa-check mr-1"></i>Save stock-in
-        </button>
+      <div class="mp-grid-3" style="margin-top: 12px">
+        <div class="mp-field"><label class="mp-label">Discount</label><input v-model.number="form.discount" type="number" min="0" class="mp-input" /></div>
+        <div class="mp-field">
+          <label class="mp-label">Paid now <a href="#" style="color: #059669" @click.prevent="form.amount_paid = total">(paid in full)</a></label>
+          <input v-model.number="form.amount_paid" type="number" min="0" class="mp-input" />
+        </div>
+        <div class="mp-field">
+          <label class="mp-label">Method</label>
+          <select v-model="form.payment_method" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+        </div>
+        <div class="mp-field mp-span-3"><label class="mp-label">Note</label><input v-model="form.notes" class="mp-input" /></div>
       </div>
-      <button class="text-xs text-gray-500 underline" type="button" @click="form.amount_paid = total">Paid in full</button>
-    </div>
-
-    <!-- Recent stock-in bills -->
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <div class="px-4 py-3 flex items-center justify-between border-b border-gray-100">
-        <h3 class="font-semibold text-gray-800">Stock-in bills</h3>
-        <span class="text-xs text-gray-500">Pay the remaining balance in <b>Supplier Bills</b> (full or half payment).</span>
-      </div>
-      <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-xs uppercase text-gray-500">
-          <tr><th class="text-left px-3 py-2">Bill</th><th class="text-left px-3 py-2">Date</th><th class="text-left px-3 py-2">Supplier</th><th class="text-left px-3 py-2">Items</th><th class="text-right px-3 py-2">Total</th><th class="text-right px-3 py-2">Paid</th><th class="text-right px-3 py-2">Balance</th><th></th></tr>
-        </thead>
-        <tbody>
-          <tr v-if="!bills.length"><td colspan="8" class="text-center py-8 text-gray-400">No stock-in bills yet</td></tr>
-          <tr v-for="b in bills" :key="b.id" class="border-t border-gray-100 align-top">
-            <td class="px-3 py-2 font-medium">{{ b.purchase_order_number }}</td>
-            <td class="px-3 py-2">{{ (b.purchase_date || b.created_at || '').substring(0, 10) }}</td>
-            <td class="px-3 py-2">{{ b.supplier?.name || 'Cash' }}</td>
-            <td class="px-3 py-2 text-xs text-gray-600">
-              <div v-for="it in b.items" :key="it.id">{{ qtyFmt(it.quantity_1 || it.quantity) }} {{ it.unit_1 || it.product?.unit }} {{ it.product?.name }} @ {{ money(it.cost_price) }}</div>
-            </td>
-            <td class="px-3 py-2 text-right font-semibold">{{ money(b.total) }}</td>
-            <td class="px-3 py-2 text-right text-green-700">{{ money(b.paid) }}</td>
-            <td class="px-3 py-2 text-right" :class="Number(b.balance) > 0 ? 'text-red-600 font-semibold' : 'text-gray-400'">{{ money(b.balance) }}</td>
-            <td class="px-3 py-2 text-right"><button class="text-xs text-red-500" title="Delete bill and reverse stock" @click="remove(b)"><i class="fa-solid fa-trash"></i></button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+      <template #footer>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+          <span>Bill total <b style="font-size: 16px">{{ money(total) }}</b> · On supplier khata <b :style="{ color: balance > 0 ? '#dc2626' : '' }">{{ money(balance) }}</b></span>
+          <button class="mp-btn mp-btn-primary" :disabled="busy || !validLines.length" @click="save">Save stock-in</button>
+        </div>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
+import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
+import ActionBar from '@/components/common/ActionBar.vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import AppModal from '@/components/common/AppModal.vue';
 import { inventoryApi, qtyFmt, type StockItem } from '@/api/inventory';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
 import { todayIso } from '@/api/staff';
+import { useClientTable } from '@/composables/useClientTable';
 import { useToastStore } from '@/stores/toast';
 
 interface Line { product_id: number | null; quantity: number; unit_cost: number }
 
 const { showToast } = useToastStore();
 const today = todayIso();
+const actions = [
+  { key: 'add', label: '+ New stock-in', event: 'add' },
+  { key: 'delete', label: 'Delete', event: 'delete', requiresSelection: true },
+];
+const columns = [
+  { key: 'purchase_order_number', label: 'Bill' },
+  { key: 'purchase_date', label: 'Date' },
+  { key: 'supplier', label: 'Supplier' },
+  { key: 'items', label: 'Items' },
+  { key: 'total', label: 'Total', align: 'right' },
+  { key: 'paid', label: 'Paid', align: 'right' },
+  { key: 'balance', label: 'Balance', align: 'right' },
+];
+const totalColumns = [
+  { key: 'total', label: 'Total', align: 'right' as const },
+  { key: 'paid', label: 'Paid', align: 'right' as const },
+  { key: 'balance', label: 'Balance', align: 'right' as const },
+];
+const balanceTabs = [
+  { key: 'all', label: 'All' },
+  { key: 'unpaid', label: 'With balance' },
+  { key: 'paid', label: 'Fully paid' },
+];
+
 const items = ref<StockItem[]>([]);
 const suppliers = ref<any[]>([]);
 const bills = ref<any[]>([]);
+const loading = ref(false);
 const busy = ref(false);
+const showNew = ref(false);
+const search = ref('');
+const supplierFilter = ref<number | null>(null);
+const balanceFilter = ref('all');
 const newForm = () => ({
   supplier_id: null as number | null, bill_number: '', date: today, notes: '',
   discount: 0, amount_paid: 0, payment_method: 'cash',
@@ -111,16 +187,32 @@ const total = computed(() => round2(subtotal.value - Math.min(Number(form.value.
 const balance = computed(() => round2(total.value - (Number(form.value.amount_paid) || 0)));
 const unitOf = (id: number | null) => items.value.find((i) => i.id === id)?.unit || '';
 
+const shown = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  return bills.value.filter((b) =>
+    (supplierFilter.value === null || b.supplier_id === supplierFilter.value) &&
+    (balanceFilter.value === 'all' || (balanceFilter.value === 'unpaid' ? Number(b.balance) > 0 : Number(b.balance) <= 0)) &&
+    (!s || (b.purchase_order_number || '').toLowerCase().includes(s) || (b.notes || '').toLowerCase().includes(s) ||
+      (b.items || []).some((it: any) => (it.product?.name || '').toLowerCase().includes(s)))
+  );
+});
+const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(shown, 50);
+const totals = computed(() => ({ total: sum('total', shown.value), paid: sum('paid', shown.value), balance: sum('balance', shown.value) }));
+
 function addLine() {
   form.value.lines.push({ product_id: null, quantity: 0, unit_cost: 0 });
 }
-
 function pickItem(l: Line) {
   const it = items.value.find((i) => i.id === l.product_id);
   if (it && !l.unit_cost) l.unit_cost = it.avg_cost;
 }
+function openNew() {
+  form.value = newForm();
+  showNew.value = true;
+}
 
 async function load() {
+  loading.value = true;
   try {
     const [i, s, b] = await Promise.all([inventoryApi.items(), inventoryApi.suppliers(), inventoryApi.stockIns()]);
     items.value = i.data.data.items;
@@ -129,6 +221,8 @@ async function load() {
     bills.value = b.data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load'), 'error');
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -139,17 +233,12 @@ async function save() {
   try {
     const f = form.value;
     const res = await inventoryApi.createStockIn({
-      supplier_id: f.supplier_id,
-      bill_number: f.bill_number || null,
-      date: f.date,
-      notes: f.notes || null,
-      discount: Number(f.discount) || 0,
-      amount_paid: Number(f.amount_paid) || 0,
-      payment_method: f.payment_method,
+      supplier_id: f.supplier_id, bill_number: f.bill_number || null, date: f.date, notes: f.notes || null,
+      discount: Number(f.discount) || 0, amount_paid: Number(f.amount_paid) || 0, payment_method: f.payment_method,
       items: validLines.value.map((l) => ({ product_id: l.product_id, quantity: Number(l.quantity), unit_cost: Number(l.unit_cost) })),
     });
     showToast(res.data.message, 'success');
-    form.value = newForm();
+    showNew.value = false;
     load();
   } catch (e) {
     showToast(apiError(e), 'error');
@@ -158,14 +247,23 @@ async function save() {
   }
 }
 
-async function remove(b: any) {
-  if (!window.confirm(`Delete ${b.purchase_order_number}? Its stock is taken back out.`)) return;
-  try {
-    await inventoryApi.deleteStockIn(b.id);
-    load();
-  } catch (e) {
-    showToast(apiError(e), 'error');
+async function removeBills(list: any[]) {
+  if (!list.length || !window.confirm(`Delete ${list.length} bill(s)? Their stock is taken back out. Bills with payments must have them reverted in Supplier Bills first.`)) return;
+  let ok = 0;
+  for (const b of list) {
+    try {
+      await inventoryApi.deleteStockIn(b.id);
+      ok++;
+    } catch (e) {
+      showToast(`${b.purchase_order_number}: ${apiError(e)}`, 'error');
+    }
   }
+  if (ok) showToast(`${ok} bill(s) deleted`, 'success');
+  selectedIds.value = [];
+  load();
+}
+function bulkDelete() {
+  removeBills(selectedRows.value);
 }
 
 onMounted(load);

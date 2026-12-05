@@ -1,75 +1,110 @@
 <template>
-  <div class="p-4 space-y-4">
-    <div class="flex flex-wrap items-end gap-3 bg-white p-3 rounded-xl border border-gray-200 text-sm">
-      <label>From<input v-model="from" type="date" class="block mt-1 px-3 py-2 border border-gray-200 rounded-lg" @change="load" /></label>
-      <label>To<input v-model="to" type="date" class="block mt-1 px-3 py-2 border border-gray-200 rounded-lg" @change="load" /></label>
-      <label>Type
-        <select v-model="type" class="block mt-1 px-3 py-2 border border-gray-200 rounded-lg" @change="load">
-          <option value="">All</option>
-          <option v-for="(l, k) in MOVEMENT_LABELS" :key="k" :value="k">{{ l }}</option>
-        </select>
-      </label>
-      <button class="px-4 py-2 rounded-lg bg-gray-900 text-white" @click="load"><i class="fa-solid fa-rotate mr-1"></i>Refresh</button>
+  <div class="mp-page">
+    <div class="mp-toolbar">
+      <div class="mp-tabs">
+        <button v-for="t in typeTabs" :key="t.key" class="mp-tab" :class="{ active: type === t.key }" @click="type = t.key; load()">{{ t.label }}</button>
+      </div>
+      <input v-model="from" type="date" class="mp-input" @change="load" />
+      <span class="mp-muted">to</span>
+      <input v-model="to" type="date" class="mp-input" @change="load" />
+      <input v-model="search" class="mp-input" style="min-width: 180px" placeholder="Item…" />
+      <button class="mp-btn mp-btn-light" @click="load"><font-awesome-icon icon="fa-solid fa-rotate" /> Refresh</button>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-      <div class="bg-white rounded-xl border border-orange-200 p-4">
-        <div class="text-xs text-gray-500">Wastage & spoilage (this period)</div>
-        <div class="text-2xl font-extrabold text-orange-600">{{ money(data?.wastage_total || 0) }}</div>
-      </div>
-      <div class="md:col-span-2 bg-white rounded-xl border border-gray-200 p-4">
-        <div class="text-xs text-gray-500 mb-1">Wastage by reason</div>
-        <div v-if="!data?.wastage_by_reason?.length" class="text-sm text-gray-400">No wastage recorded</div>
-        <div class="flex flex-wrap gap-2">
-          <span v-for="w in data?.wastage_by_reason || []" :key="w.reason" class="px-3 py-1 rounded-full bg-orange-50 text-orange-800 text-sm">{{ w.reason }}: <b>{{ money(w.value) }}</b></span>
-        </div>
-      </div>
+    <div v-if="type === 'wastage'" class="mp-stats">
+      <div class="mp-stat mp-stat-amber"><div class="mp-stat-label">Wastage &amp; spoilage</div><div class="mp-stat-value">{{ money(data?.wastage_total || 0) }}</div></div>
+      <div v-for="w in data?.wastage_by_reason || []" :key="w.reason" class="mp-stat"><div class="mp-stat-label">{{ w.reason }}</div><div class="mp-stat-value" style="font-size: 16px">{{ money(w.value) }}</div></div>
     </div>
 
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-xs uppercase text-gray-500">
-          <tr><th class="text-left px-3 py-2">Date</th><th class="text-left px-3 py-2">Item</th><th class="text-left px-3 py-2">Type</th><th class="text-right px-3 py-2">Qty</th><th class="text-right px-3 py-2">Value</th><th class="text-right px-3 py-2">Stock after</th><th class="text-left px-3 py-2">Details</th><th class="text-left px-3 py-2">By</th></tr>
-        </thead>
-        <tbody>
-          <tr v-if="loading"><td colspan="8" class="text-center py-10 text-gray-400">Loading...</td></tr>
-          <tr v-else-if="!data?.rows?.length"><td colspan="8" class="text-center py-10 text-gray-400">No stock movements</td></tr>
-          <tr v-for="r in data?.rows || []" :key="r.id" class="border-t border-gray-100">
-            <td class="px-3 py-2">{{ String(r.date).substring(0, 10) }}</td>
-            <td class="px-3 py-2 font-medium">{{ r.item }}</td>
-            <td class="px-3 py-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="Number(r.quantity) >= 0 ? 'bg-green-100 text-green-700' : r.type === 'wastage' ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-700'">{{ MOVEMENT_LABELS[r.type] || r.type }}</span></td>
-            <td class="px-3 py-2 text-right font-semibold" :class="Number(r.quantity) >= 0 ? 'text-green-700' : 'text-red-600'">{{ Number(r.quantity) > 0 ? '+' : '' }}{{ qtyFmt(r.quantity) }} {{ r.unit }}</td>
-            <td class="px-3 py-2 text-right">{{ money(r.value) }}</td>
-            <td class="px-3 py-2 text-right text-gray-500">{{ qtyFmt(r.stock_after) }}</td>
-            <td class="px-3 py-2 text-xs text-gray-600">
-              <span v-if="r.purchase_order_number">{{ r.purchase_order_number }}</span>
-              <span v-if="r.reference_type === 'restaurant_order'">Bill #{{ r.reference_id }}</span>
-              <span v-if="r.reason"> {{ r.reason }}</span>
-              <span v-if="r.notes" class="text-gray-400"> {{ r.notes }}</span>
-            </td>
-            <td class="px-3 py-2 text-xs text-gray-500">{{ r.user || '' }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="mp-grow">
+      <DataTable :data="pageRows" :columns="columns" :loading="loading" :show-total="false" empty-message="No stock movements in this period">
+        <template #col-date="{ item }">{{ String(item.date).substring(0, 10) }}</template>
+        <template #col-item="{ item }"><b>{{ item.item }}</b></template>
+        <template #col-type="{ item }">
+          <span class="mp-badge" :class="Number(item.quantity) >= 0 ? 'mp-badge-green' : item.type === 'wastage' ? 'mp-badge-amber' : 'mp-badge-gray'">{{ MOVEMENT_LABELS[item.type] || item.type }}</span>
+        </template>
+        <template #col-quantity="{ item }">
+          <b :style="{ color: Number(item.quantity) >= 0 ? '#047857' : '#dc2626' }">{{ Number(item.quantity) > 0 ? '+' : '' }}{{ qtyFmt(item.quantity) }}</b> {{ item.unit }}
+        </template>
+        <template #col-value="{ item }">{{ money(item.value) }}</template>
+        <template #col-stock_after="{ item }">{{ qtyFmt(item.stock_after) }}</template>
+        <template #col-details="{ item }">
+          <span style="font-size: 11px">
+            <span v-if="item.purchase_order_number">{{ item.purchase_order_number }} </span>
+            <span v-if="item.reference_type === 'restaurant_order'">Bill #{{ item.reference_id }} </span>
+            <span v-if="item.reason">{{ item.reason }} </span>
+            <span v-if="item.notes" class="mp-muted">{{ item.notes }}</span>
+          </span>
+        </template>
+        <template #col-user="{ item }"><span class="mp-muted">{{ item.user || '' }}</span></template>
+        <template #actions><span></span></template>
+      </DataTable>
     </div>
+
+    <StickyTotalRow
+      :columns="[{ key: 'in', label: 'In' }, { key: 'out', label: 'Out' }]"
+      :totals="totals"
+      :row-count="pageRows.length"
+      :total-items="shown.length"
+      :formatters="{ in: (v: any) => 'Value in ' + money(v), out: (v: any) => 'Value out ' + money(v) }"
+      :per-page="perPage"
+      :current-page="page"
+      :total-pages="totalPages"
+      @update:perPage="setPerPage"
+      @pageChange="goToPage"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import '@/styles/module-pages.css';
+import { ref, computed, onMounted } from 'vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
 import { inventoryApi, MOVEMENT_LABELS, qtyFmt } from '@/api/inventory';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
 import { todayIso } from '@/api/staff';
+import { useClientTable } from '@/composables/useClientTable';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
+const typeTabs = [
+  { key: '', label: 'All' },
+  { key: 'stock_in,opening', label: 'Stock in' },
+  { key: 'recipe,usage', label: 'Used / sold' },
+  { key: 'wastage', label: 'Wastage' },
+  { key: 'adjustment,stock_in_reversal,recipe_reversal', label: 'Corrections' },
+];
+const columns = [
+  { key: 'date', label: 'Date', width: '90px' },
+  { key: 'item', label: 'Item' },
+  { key: 'type', label: 'Type' },
+  { key: 'quantity', label: 'Qty', align: 'right' },
+  { key: 'value', label: 'Value', align: 'right' },
+  { key: 'stock_after', label: 'Stock after', align: 'right' },
+  { key: 'details', label: 'Details' },
+  { key: 'user', label: 'By' },
+];
+
 const today = todayIso();
 const from = ref(today.substring(0, 8) + '01');
 const to = ref(today);
 const type = ref('');
+const search = ref('');
 const data = ref<any>(null);
 const loading = ref(false);
 const money = (v: any) => fmtMoney(v);
+
+const rows = computed<any[]>(() => data.value?.rows || []);
+const shown = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  return rows.value.filter((r) => !s || (r.item || '').toLowerCase().includes(s));
+});
+const { perPage, page, totalPages, pageRows, setPerPage, goToPage, sum } = useClientTable(shown, 100);
+const totals = computed(() => ({
+  in: sum((r: any) => (Number(r.quantity) > 0 ? Number(r.value) : 0), shown.value),
+  out: sum((r: any) => (Number(r.quantity) < 0 ? Number(r.value) : 0), shown.value),
+}));
 
 async function load() {
   loading.value = true;

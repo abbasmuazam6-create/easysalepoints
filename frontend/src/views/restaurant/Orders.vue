@@ -1,155 +1,246 @@
 <template>
-  <div class="p-4 space-y-4">
-    <!-- Filters -->
-    <div class="flex flex-wrap items-end gap-3 bg-white p-3 rounded-xl border border-gray-200">
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">Date</label>
-        <input v-model="date" type="date" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" @change="load" />
+  <div class="mp-page">
+    <ActionBar
+      :actions="actions"
+      :selected-count="selectedIds.length"
+      :all-selected="allSelected"
+      :loading="loading"
+      @toggle-all="toggleAll"
+      @refresh="load"
+      @print-bills="bulkPrint('receipt')"
+      @print-kots="bulkPrint('kot')"
+      @pay-selected="paySelected"
+    />
+
+    <div class="mp-toolbar">
+      <div class="mp-tabs">
+        <button v-for="s in statusTabs" :key="s.key" class="mp-tab" :class="{ active: status === s.key }" @click="status = s.key; load()">
+          {{ s.label }}<span v-if="counts[s.key]"> ({{ counts[s.key] }})</span>
+        </button>
       </div>
-      <div>
-        <label class="block text-xs text-gray-500 mb-1">Status</label>
-        <select v-model="status" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" @change="load">
-          <option value="">All</option>
-          <option value="open">Unpaid (open)</option>
-          <option value="paid">Paid</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-      </div>
-      <div class="flex-1 min-w-[200px]">
-        <label class="block text-xs text-gray-500 mb-1">Search</label>
-        <input v-model="search" placeholder="Token, bill no, customer, phone, table" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" @keyup.enter="load" />
-      </div>
-      <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm" @click="load"><i class="fa-solid fa-rotate mr-1"></i>Refresh</button>
+      <input v-model="date" type="date" class="mp-input" :disabled="status === 'open'" @change="load" />
+      <select v-model="orderType" class="mp-select">
+        <option value="">All types</option>
+        <option v-for="(l, k) in ORDER_TYPE_LABELS" :key="k" :value="k">{{ l }}</option>
+      </select>
+      <input v-model="search" class="mp-input" style="min-width: 220px" placeholder="Token, bill no, customer, phone, table…" />
     </div>
 
-    <!-- Quick stats -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Orders</div><div class="text-xl font-bold">{{ orders.length }}</div></div>
-      <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Paid sales</div><div class="text-xl font-bold text-green-700">{{ fmt(stats.paid) }}</div></div>
-      <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Unpaid (open)</div><div class="text-xl font-bold text-amber-600">{{ fmt(stats.open) }}</div></div>
-      <div class="bg-white rounded-xl border border-gray-200 p-3"><div class="text-xs text-gray-500">Cancelled</div><div class="text-xl font-bold text-red-600">{{ stats.cancelledCount }}</div></div>
+    <div class="mp-grow">
+      <DataTable
+        :data="pageRows"
+        :columns="columns"
+        :selectable="true"
+        :selected-ids="selectedIds"
+        :loading="loading"
+        :show-total="false"
+        empty-message="No orders"
+        @update:selected-ids="selectedIds = $event"
+      >
+        <template #col-token_label="{ item }">
+          <b>#{{ item.token_label }}</b>
+          <div class="mp-muted" style="font-size: 10px">{{ item.order_no }}</div>
+        </template>
+        <template #col-created_at="{ item }">{{ time(item.created_at) }}</template>
+        <template #col-order_type="{ item }">
+          {{ typeLabel(item.order_type) }}<span v-if="item.table_label" class="mp-muted"> · {{ item.table_label }}</span>
+        </template>
+        <template #col-customer_name="{ item }">
+          {{ item.customer_name || '—' }}
+          <div v-if="item.customer_phone" class="mp-muted" style="font-size: 10px">{{ item.customer_phone }}</div>
+        </template>
+        <template #col-items_count="{ item }">
+          <span :title="item.items.map((i: any) => qty(i.quantity) + ' × ' + i.name).join('\n')">{{ item.items.length }} item(s)</span>
+        </template>
+        <template #col-total="{ item }"><b>{{ fmt(item.total) }}</b></template>
+        <template #col-payment_method="{ item }">
+          {{ item.status === 'paid' ? methodLabel(item.payment_method) : '—' }}
+          <div v-if="item.payment_reference" class="mp-muted" style="font-size: 10px">{{ item.payment_reference }}</div>
+        </template>
+        <template #col-status="{ item }">
+          <span class="mp-badge" :class="statusCls(item.status)">{{ item.status === 'open' ? 'unpaid' : item.status }}</span>
+          <span class="mp-badge mp-badge-gray" style="margin-left: 3px">{{ item.kitchen_status }}</span>
+        </template>
+        <template #actions="{ item }">
+          <button class="mp-act mp-act-view" @click="viewing = item">View</button>
+          <button class="mp-act mp-act-edit" title="Print bill" @click="reprint(item, 'receipt')">Bill</button>
+          <button class="mp-act mp-act-edit" title="Print KOT" @click="reprint(item, 'kot')">KOT</button>
+          <button v-if="item.status === 'open'" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
+          <button v-if="item.status !== 'cancelled'" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
+        </template>
+      </DataTable>
     </div>
 
-    <!-- Table -->
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
-          <tr>
-            <th class="text-left px-3 py-2">Token</th>
-            <th class="text-left px-3 py-2">Time</th>
-            <th class="text-left px-3 py-2">Type</th>
-            <th class="text-left px-3 py-2">Customer</th>
-            <th class="text-right px-3 py-2">Total</th>
-            <th class="text-left px-3 py-2">Payment</th>
-            <th class="text-left px-3 py-2">Status</th>
-            <th class="text-right px-3 py-2">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="loading"><td colspan="8" class="text-center text-gray-400 py-10">Loading...</td></tr>
-          <tr v-else-if="!orders.length"><td colspan="8" class="text-center text-gray-400 py-10">No orders</td></tr>
-          <template v-for="o in orders" :key="o.id">
-            <tr class="border-t border-gray-100 hover:bg-gray-50 cursor-pointer" @click="expanded = expanded === o.id ? null : o.id">
-              <td class="px-3 py-2 font-bold">#{{ o.token_label }}<div class="text-[11px] font-normal text-gray-400">{{ o.order_no }}</div></td>
-              <td class="px-3 py-2 text-gray-600">{{ time(o.created_at) }}</td>
-              <td class="px-3 py-2">{{ typeLabel(o.order_type) }}<span v-if="o.table_label" class="text-gray-500"> · {{ o.table_label }}</span></td>
-              <td class="px-3 py-2 text-gray-600">{{ o.customer_name || '-' }}<div v-if="o.customer_phone" class="text-[11px] text-gray-400">{{ o.customer_phone }}</div></td>
-              <td class="px-3 py-2 text-right font-semibold">{{ fmt(o.total) }}</td>
-              <td class="px-3 py-2 text-gray-600">{{ methodLabel(o.payment_method) }}<div v-if="o.payment_reference" class="text-[11px] text-gray-400">Ref {{ o.payment_reference }}</div></td>
-              <td class="px-3 py-2">
-                <span class="px-2 py-0.5 rounded-full text-xs font-semibold" :class="statusClass(o.status)">{{ o.status }}</span>
-                <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-gray-100 text-gray-600">{{ o.kitchen_status }}</span>
-              </td>
-              <td class="px-3 py-2 text-right whitespace-nowrap" @click.stop>
-                <button class="px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" title="Print bill" @click="reprint(o, 'receipt')"><i class="fa-solid fa-receipt"></i></button>
-                <button class="ml-1 px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-100" title="Print KOT" @click="reprint(o, 'kot')"><i class="fa-solid fa-fire-burner"></i></button>
-                <button v-if="o.status === 'open'" class="ml-1 px-2 py-1 text-xs rounded bg-green-600 text-white hover:bg-green-700" @click="startPay(o)">Pay</button>
-                <button v-if="o.status !== 'cancelled'" class="ml-1 px-2 py-1 text-xs rounded border border-red-200 text-red-600 hover:bg-red-50" @click="cancel(o)">Cancel</button>
-              </td>
-            </tr>
-            <tr v-if="expanded === o.id" class="bg-gray-50">
-              <td colspan="8" class="px-6 py-3">
-                <div v-for="it in o.items" :key="it.id" class="flex justify-between text-sm py-0.5">
-                  <span>{{ qty(it.quantity) }} × {{ it.name }} <span v-if="it.notes" class="text-xs text-gray-500 italic">({{ it.notes }})</span></span>
-                  <span>{{ fmt(it.line_total) }}</span>
-                </div>
-                <div class="text-xs text-gray-500 mt-2">
-                  Cashier: {{ o.user?.name || '-' }}
-                  <span v-if="Number(o.discount_amount) > 0"> · Discount {{ fmt(o.discount_amount) }}</span>
-                  <span v-if="o.receipt_print_count > 1"> · Bill printed {{ o.receipt_print_count }}×</span>
-                  <span v-if="o.cancel_reason" class="text-red-600"> · Cancelled: {{ o.cancel_reason }}</span>
-                </div>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
+    <StickyTotalRow
+      :columns="totalColumns"
+      :totals="totals"
+      :row-count="pageRows.length"
+      :total-items="filtered.length"
+      :formatters="{ total: (v: any) => 'Bills ' + fmt(v), paid: (v: any) => 'Paid ' + fmt(v), open: (v: any) => 'Unpaid ' + fmt(v) }"
+      :per-page="perPage"
+      :current-page="page"
+      :total-pages="totalPages"
+      @update:perPage="setPerPage"
+      @pageChange="goToPage"
+    />
 
-    <!-- Pay modal -->
-    <div v-if="payOrder" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="payOrder = null">
-      <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3">
-        <h3 class="text-lg font-bold">Pay token #{{ payOrder.token_label }} · {{ fmt(payOrder.total) }}</h3>
-        <div class="grid grid-cols-3 gap-2">
-          <button v-for="m in methods" :key="m.key" class="py-2 rounded-lg border text-sm"
-            :class="payMethod === m.key ? 'border-red-600 bg-red-50 text-red-700' : 'border-gray-200'" @click="payMethod = m.key">{{ m.label }}</button>
+    <!-- View -->
+    <AppModal :model-value="!!viewing" :title="viewing ? `Token #${viewing.token_label} · ${viewing.order_no}` : ''" size="md" @update:model-value="viewing = null">
+      <template v-if="viewing">
+        <div v-for="it in viewing.items" :key="it.id" class="mp-line">
+          <span>{{ qty(it.quantity) }} × {{ it.name }} <span v-if="it.notes" class="mp-muted">({{ it.notes }})</span></span>
+          <span>{{ fmt(it.line_total) }}</span>
         </div>
-        <input v-if="payMethod === 'cash'" v-model.number="received" type="number" placeholder="Cash received" class="w-full px-3 py-2 border rounded-lg" />
-        <input v-else v-model="reference" placeholder="Transaction reference" class="w-full px-3 py-2 border rounded-lg" />
-        <button class="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold disabled:opacity-40" :disabled="busy" @click="confirmPay">Confirm & Print</button>
+        <div class="mp-line"><span>Subtotal</span><span>{{ fmt(viewing.subtotal) }}</span></div>
+        <div v-if="Number(viewing.discount_amount)" class="mp-line"><span>Discount</span><span>−{{ fmt(viewing.discount_amount) }}</span></div>
+        <div v-if="Number(viewing.service_charge_amount)" class="mp-line"><span>Service</span><span>{{ fmt(viewing.service_charge_amount) }}</span></div>
+        <div v-if="Number(viewing.tax_amount)" class="mp-line"><span>Tax</span><span>{{ fmt(viewing.tax_amount) }}</span></div>
+        <div v-if="Number(viewing.delivery_fee)" class="mp-line"><span>Delivery</span><span>{{ fmt(viewing.delivery_fee) }}</span></div>
+        <div class="mp-line" style="font-weight: 700"><span>Total</span><span>{{ fmt(viewing.total) }}</span></div>
+        <p class="mp-muted" style="margin-top: 8px">
+          Cashier: {{ viewing.user?.name || '—' }} · Bill printed {{ viewing.receipt_print_count }}× · KOT printed {{ viewing.kot_print_count }}×
+          <span v-if="viewing.cancel_reason" style="color: #b91c1c"> · Cancelled: {{ viewing.cancel_reason }}</span>
+        </p>
+      </template>
+    </AppModal>
+
+    <!-- Pay -->
+    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="sm" @update:model-value="payOrder = null">
+      <template v-if="payOrder">
+        <div style="text-align: center; margin-bottom: 10px">
+          <div class="mp-muted">Amount due</div>
+          <div style="font-size: 26px; font-weight: 800">{{ fmt(payOrder.total) }}</div>
+        </div>
+        <div class="mp-grid-3" style="margin-bottom: 10px">
+          <button v-for="m in methods" :key="m.key" class="mp-btn" :class="payMethod === m.key ? 'mp-btn-primary' : 'mp-btn-ghost'" @click="payMethod = m.key">{{ m.label }}</button>
+        </div>
+        <div class="mp-field">
+          <template v-if="payMethod === 'cash'">
+            <label class="mp-label">Cash received</label>
+            <input v-model.number="received" type="number" class="mp-input" />
+            <div v-if="received" class="mp-muted" style="margin-top: 4px">Change: <b>{{ fmt(Math.max(0, Number(received) - Number(payOrder.total))) }}</b></div>
+          </template>
+          <template v-else>
+            <label class="mp-label">Transaction reference</label>
+            <input v-model="reference" class="mp-input" placeholder="TID from the SMS / app" />
+          </template>
+        </div>
+      </template>
+      <template #footer>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay">Confirm &amp; print bill</button>
+      </template>
+    </AppModal>
+
+    <!-- Cancel -->
+    <AppModal :model-value="!!cancelOrder" :title="cancelOrder ? `Cancel token #${cancelOrder.token_label}` : ''" size="sm" @update:model-value="cancelOrder = null">
+      <div class="mp-field">
+        <label class="mp-label">Reason (saved in the audit log)</label>
+        <input v-model="cancelReason" class="mp-input" placeholder="e.g. customer left, wrong order" />
+        <p class="mp-muted" style="margin-top: 6px">Stock used by this bill is put back. An udhaar bill is removed from the customer's khata.</p>
       </div>
-    </div>
+      <template #footer>
+        <button class="mp-btn mp-btn-danger mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Cancel order</button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
+import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
+import ActionBar from '@/components/common/ActionBar.vue';
+import DataTable from '@/components/common/DataTable.vue';
+import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import AppModal from '@/components/common/AppModal.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
+import { useClientTable } from '@/composables/useClientTable';
 import { printReceipt, printKot } from '@/utils/restaurantPrint';
+import { todayIso } from '@/api/staff';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
 const { settings, shop, loadSettings, logoUrl } = useRestaurant();
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const statusTabs = [
+  { key: '', label: 'All' },
+  { key: 'open', label: 'Unpaid (running)' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
+const actions = [
+  { key: 'pay', label: 'Pay selected', event: 'pay-selected', requiresSelection: true },
+  { key: 'print', label: 'Print bills', class: 'edit', event: 'print-bills', requiresSelection: true },
+  { key: 'kot', label: 'Print KOTs', class: 'edit', event: 'print-kots', requiresSelection: true },
+];
+const columns = [
+  { key: 'token_label', label: 'Token', width: '90px' },
+  { key: 'created_at', label: 'Time', width: '70px' },
+  { key: 'order_type', label: 'Type' },
+  { key: 'customer_name', label: 'Customer' },
+  { key: 'items_count', label: 'Items' },
+  { key: 'total', label: 'Total', align: 'right' },
+  { key: 'payment_method', label: 'Payment' },
+  { key: 'status', label: 'Status' },
+];
+const totalColumns = [
+  { key: 'total', label: 'Bills total', align: 'right' as const },
+  { key: 'paid', label: 'Paid', align: 'right' as const },
+  { key: 'open', label: 'Unpaid', align: 'right' as const },
+];
 
-const date = ref(today());
+const date = ref(todayIso());
 const status = ref('');
+const orderType = ref('');
 const search = ref('');
 const orders = ref<RestaurantOrder[]>([]);
 const loading = ref(false);
-const expanded = ref<number | null>(null);
-
+const busy = ref(false);
+const viewing = ref<RestaurantOrder | null>(null);
 const payOrder = ref<RestaurantOrder | null>(null);
 const payMethod = ref('cash');
 const reference = ref('');
 const received = ref<number | null>(null);
-const busy = ref(false);
+const cancelOrder = ref<RestaurantOrder | null>(null);
+const cancelReason = ref('');
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
-const time = (s: string) => new Date(s).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
-const qty = (v: any) => Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2);
-const methods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
 const methodLabel = (k?: string | null) => paymentLabel(k, settings.value);
-const statusClass = (s: string) =>
-  s === 'paid' ? 'bg-green-100 text-green-700' : s === 'open' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700';
+const time = (s: string) => new Date(s).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
+const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
+const methods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
+const statusCls = (s: string) => (s === 'paid' ? 'mp-badge-green' : s === 'open' ? 'mp-badge-amber' : 'mp-badge-red');
 
-const stats = computed(() => ({
-  paid: orders.value.filter((o) => o.status === 'paid').reduce((s, o) => s + Number(o.total), 0),
-  open: orders.value.filter((o) => o.status === 'open').reduce((s, o) => s + Number(o.total), 0),
-  cancelledCount: orders.value.filter((o) => o.status === 'cancelled').length,
+const filtered = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  return orders.value.filter((o) =>
+    (!orderType.value || o.order_type === orderType.value) &&
+    (!s || [o.token_label, o.order_no, o.customer_name, o.customer_phone, o.table_label].some((v) => (v || '').toLowerCase().includes(s)))
+  );
+});
+const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(filtered, 50);
+
+const counts = computed<Record<string, number>>(() => ({
+  '': orders.value.length,
+  open: orders.value.filter((o) => o.status === 'open').length,
 }));
+const totals = computed(() => {
+  const live = filtered.value.filter((o) => o.status !== 'cancelled');
+  return {
+    total: sum((o) => Number(o.total), live),
+    paid: sum((o) => Number(o.total), live.filter((o) => o.status === 'paid')),
+    open: sum((o) => Number(o.total), live.filter((o) => o.status === 'open')),
+  };
+});
 
 async function load() {
   loading.value = true;
   try {
-    const res = await restaurantApi.getOrders({ date: date.value, status: status.value || undefined, search: search.value || undefined });
-    orders.value = res.data.data;
+    const params: Record<string, any> = { status: status.value || undefined };
+    if (status.value === 'open') params.all_dates = 1;
+    else params.date = date.value;
+    orders.value = (await restaurantApi.getOrders(params)).data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load orders'), 'error');
   } finally {
@@ -157,18 +248,34 @@ async function load() {
   }
 }
 
-async function reprint(o: RestaurantOrder, type: 'receipt' | 'kot') {
-  if (!settings.value || !shop.value) return;
-  const duplicate = type === 'kot' ? o.kot_print_count > 0 : o.receipt_print_count > 0;
-  if (type === 'kot') printKot(o, settings.value, 1, duplicate);
-  else printReceipt(o, settings.value, shop.value, 1, duplicate, logoUrl());
+async function markPrinted(o: RestaurantOrder, type: 'receipt' | 'kot') {
   try {
-    const res = await restaurantApi.markPrinted(o.id, type);
-    if (type === 'kot') o.kot_print_count = res.data.data.count;
-    else o.receipt_print_count = res.data.data.count;
+    const c = (await restaurantApi.markPrinted(o.id, type)).data.data.count;
+    if (type === 'kot') o.kot_print_count = c;
+    else o.receipt_print_count = c;
   } catch {
     /* counter only */
   }
+}
+
+function reprint(o: RestaurantOrder, type: 'receipt' | 'kot') {
+  if (!settings.value || !shop.value) return;
+  if (type === 'kot') printKot(o, settings.value, 1, o.kot_print_count > 0);
+  else printReceipt(o, settings.value, shop.value, 1, o.receipt_print_count > 0, logoUrl());
+  markPrinted(o, type);
+}
+
+function bulkPrint(type: 'receipt' | 'kot') {
+  const list = selectedRows.value.filter((o) => o.status !== 'cancelled');
+  if (!list.length) return;
+  list.forEach((o, i) => setTimeout(() => reprint(o, type), i * 700));
+}
+
+function paySelected() {
+  const open = selectedRows.value.filter((o) => o.status === 'open');
+  if (!open.length) return showToast('Select an unpaid order', 'warning');
+  if (open.length > 1) showToast('Paying one order at a time; starting with the first selected', 'info');
+  startPay(open[0]);
 }
 
 function startPay(o: RestaurantOrder) {
@@ -182,12 +289,11 @@ async function confirmPay() {
   if (!payOrder.value || !settings.value || !shop.value) return;
   busy.value = true;
   try {
-    const res = await restaurantApi.payOrder(payOrder.value.id, {
+    const paid: RestaurantOrder = (await restaurantApi.payOrder(payOrder.value.id, {
       method: payMethod.value,
       reference: reference.value || null,
       amount_received: payMethod.value === 'cash' ? received.value : null,
-    });
-    const paid: RestaurantOrder = res.data.data;
+    })).data.data;
     if (settings.value.auto_print_receipt && settings.value.receipt_copies > 0) {
       printReceipt(paid, settings.value, shop.value, settings.value.receipt_copies, false, logoUrl());
       restaurantApi.markPrinted(paid.id, 'receipt').catch(() => {});
@@ -202,15 +308,23 @@ async function confirmPay() {
   }
 }
 
-async function cancel(o: RestaurantOrder) {
-  const reason = window.prompt(`Cancel token #${o.token_label}? Enter the reason:`);
-  if (!reason) return;
+function startCancel(o: RestaurantOrder) {
+  cancelOrder.value = o;
+  cancelReason.value = '';
+}
+
+async function confirmCancel() {
+  if (!cancelOrder.value) return;
+  busy.value = true;
   try {
-    await restaurantApi.cancelOrder(o.id, reason);
-    showToast(`Token #${o.token_label} cancelled`, 'success');
+    await restaurantApi.cancelOrder(cancelOrder.value.id, cancelReason.value.trim());
+    showToast(`Token #${cancelOrder.value.token_label} cancelled`, 'success');
+    cancelOrder.value = null;
     load();
   } catch (e) {
     showToast(apiError(e, 'Could not cancel'), 'error');
+  } finally {
+    busy.value = false;
   }
 }
 
