@@ -34,12 +34,16 @@ class RestaurantModuleSeeder extends Seeder
         'staff-attendance' => ['view', 'edit'],
         'staff-salaries' => ['view', 'create', 'pay'],
         'staff-settings' => ['edit'],
+        // Inventory module (general)
+        'inventory' => ['view', 'edit'],
+        'inventory-stock-in' => ['create', 'delete'],
+        'inventory-recipes' => ['edit'],
     ];
 
     /** New roles for restaurant staff (created only if missing; existing roles are never changed). */
     public const STAFF_ROLES = [
         'waiter' => ['Waiter', ['restaurant-pos.view', 'restaurant-pos.create', 'restaurant-orders.view']],
-        'kitchen' => ['Kitchen', ['restaurant-kitchen.view']],
+        'kitchen' => ['Kitchen', ['restaurant-kitchen.view', 'inventory.view', 'inventory.edit']],
         'rider' => ['Rider', ['restaurant-orders.view']],
     ];
 
@@ -70,7 +74,7 @@ class RestaurantModuleSeeder extends Seeder
                         'name' => ucfirst($action) . ' ' . ucwords(str_replace('-', ' ', $module)),
                         'module' => $module,
                         'action' => $action,
-                        'group' => str_starts_with($module, 'staff') ? 'staff' : 'restaurant',
+                        'group' => str_starts_with($module, 'staff') ? 'staff' : (str_starts_with($module, 'inventory') ? 'inventory' : 'restaurant'),
                         'is_active' => true,
                     ]
                 );

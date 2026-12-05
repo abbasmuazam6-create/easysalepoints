@@ -346,6 +346,9 @@ Route::middleware('permission:dashboard.delete')->delete('/dashboard/demands/{id
     // STAFF MODULE (staff list, attendance, salaries) - general, any shop type
     require __DIR__ . '/staff.php';
 
+    // INVENTORY MODULE (stock items, stock-in bills, wastage, recipes) - general, any shop type
+    require __DIR__ . '/inventory.php';
+
     // ============================================================
     // ✅ ADMIN ROUTES (Super Admin only)
     // ============================================================

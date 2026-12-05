@@ -11,6 +11,7 @@ use App\Models\Restaurant\Order;
 use App\Models\Shop;
 use App\Services\Restaurant\RestaurantSettings;
 use App\Services\Restaurant\TokenService;
+use App\Services\Inventory\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -234,6 +235,9 @@ class RestaurantOrderController extends RestaurantBaseController
         try {
             DB::transaction(function () use ($order, $request) {
                 $this->reverseCredit($order);
+                if (\Illuminate\Support\Facades\Schema::hasTable('inventory_movements')) {
+                    InventoryService::reverseReference($order->shop_id, 'restaurant_order', $order->id);
+                }
                 $order->update([
                     'status' => 'cancelled',
                     'cancelled_by' => $request->user()->id,
@@ -400,6 +404,7 @@ class RestaurantOrderController extends RestaurantBaseController
     {
         if (($payment['method'] ?? null) === self::CREDIT) {
             $this->applyCredit($order, (int) ($payment['customer_id'] ?? 0), $userId);
+            $this->consumeStock($order, $settings);
             return;
         }
 
@@ -427,6 +432,23 @@ class RestaurantOrderController extends RestaurantBaseController
             'paid_by' => $userId,
             'paid_at' => now(),
         ]);
+
+        $this->consumeStock($order, $settings);
+    }
+
+    /** Deduct recipe ingredients for every line of a paid bill (Inventory module). */
+    protected function consumeStock(Order $order, array $settings): void
+    {
+        if (empty($settings['deduct_stock_on_sale']) || !\Illuminate\Support\Facades\Schema::hasTable('inventory_recipe_lines')) {
+            return;
+        }
+        foreach ($order->items()->get() as $line) {
+            if (!$line->menu_item_id) continue;
+            InventoryService::consumeRecipe(
+                $order->shop_id, 'restaurant_menu_item', (int) $line->menu_item_id, (float) $line->quantity,
+                'restaurant_order', $order->id, now()->toDateString()
+            );
+        }
     }
 
     /**

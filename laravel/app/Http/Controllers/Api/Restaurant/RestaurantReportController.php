@@ -69,12 +69,18 @@ class RestaurantReportController extends RestaurantBaseController
             ->select(DB::raw("COALESCE(NULLIF(category,''), name, 'Other') as category"), DB::raw('SUM(amount) as amount'))
             ->groupBy(DB::raw("COALESCE(NULLIF(category,''), name, 'Other')"))->orderByDesc('amount')->get();
 
+        // Kitchen wastage (Inventory module), valued at average cost
+        $wastage = \Illuminate\Support\Facades\Schema::hasTable('inventory_movements')
+            ? (float) DB::table('inventory_movements')->where('shop_id', $shop->id)->where('type', 'wastage')
+                ->whereBetween('date', [$from, $to])->selectRaw('COALESCE(SUM(-quantity * unit_cost),0) as v')->value('v')
+            : 0.0;
+
         $sales = (float) $totals->sales;
         // Tax collected belongs to the government, so it is not counted as income.
         $netRevenue = $sales - (float) $totals->tax;
         $foodCost = (float) $totals->food_cost;
         $grossProfit = $netRevenue - $foodCost;
-        $netProfit = $grossProfit - $expensesTotal;
+        $netProfit = $grossProfit - $expensesTotal - $wastage;
 
         return $this->ok([
             'from' => $from,
@@ -91,6 +97,7 @@ class RestaurantReportController extends RestaurantBaseController
                 'food_cost' => $foodCost,
                 'gross_profit' => round($grossProfit, 2),
                 'expenses' => round($expensesTotal, 2),
+                'wastage' => round($wastage, 2),
                 'net_profit' => round($netProfit, 2),
                 'average_bill' => $totals->orders > 0 ? round($sales / $totals->orders, 2) : 0,
             ],

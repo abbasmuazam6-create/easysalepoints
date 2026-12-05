@@ -50,6 +50,9 @@ class RestaurantSettings
             // Udhaar: allow putting a bill on a customer's khata (shows in Customer Receipts)
             'allow_credit' => true,
 
+            // Inventory: when a bill is paid, deduct the recipe ingredients of each item from stock
+            'deduct_stock_on_sale' => true,
+
             // Printing
             'receipt_copies' => 1,
             'kot_copies' => 1,
