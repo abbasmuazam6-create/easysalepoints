@@ -62,6 +62,7 @@ class RestaurantReportController extends RestaurantBaseController
             ->selectRaw('COUNT(*) as orders, COALESCE(SUM(total),0) as amount')->first();
 
         $expenseQuery = Expense::where('shop_id', $shop->id)
+            ->where('status', '!=', 'cancelled')
             ->whereDate('expense_date', '>=', $from)->whereDate('expense_date', '<=', $to);
         $expensesTotal = (float) (clone $expenseQuery)->sum('amount');
         $expensesByCategory = (clone $expenseQuery)

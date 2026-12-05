@@ -29,6 +29,18 @@ class RestaurantModuleSeeder extends Seeder
         'restaurant-menu' => ['view', 'create', 'edit', 'delete'],
         'restaurant-reports' => ['view'],
         'restaurant-settings' => ['view', 'edit'],
+        // Staff module (general)
+        'staff' => ['view', 'create', 'edit', 'delete'],
+        'staff-attendance' => ['view', 'edit'],
+        'staff-salaries' => ['view', 'create', 'pay'],
+        'staff-settings' => ['edit'],
+    ];
+
+    /** New roles for restaurant staff (created only if missing; existing roles are never changed). */
+    public const STAFF_ROLES = [
+        'waiter' => ['Waiter', ['restaurant-pos.view', 'restaurant-pos.create', 'restaurant-orders.view']],
+        'kitchen' => ['Kitchen', ['restaurant-kitchen.view']],
+        'rider' => ['Rider', ['restaurant-orders.view']],
     ];
 
     public function run(): void
@@ -58,7 +70,7 @@ class RestaurantModuleSeeder extends Seeder
                         'name' => ucfirst($action) . ' ' . ucwords(str_replace('-', ' ', $module)),
                         'module' => $module,
                         'action' => $action,
-                        'group' => 'restaurant',
+                        'group' => str_starts_with($module, 'staff') ? 'staff' : 'restaurant',
                         'is_active' => true,
                     ]
                 );
@@ -66,6 +78,15 @@ class RestaurantModuleSeeder extends Seeder
             }
         }
         $this->command?->info('✅ ' . count($ids) . ' restaurant permissions ready');
+
+        foreach (self::STAFF_ROLES as $slug => [$name, $perms]) {
+            $role = Role::where('slug', $slug)->first();
+            if (!$role) {
+                $role = Role::create(['slug' => $slug, 'name' => $name, 'is_system' => false, 'is_active' => true]);
+                $role->permissions()->syncWithoutDetaching(Permission::whereIn('slug', $perms)->pluck('id')->all());
+                $this->command?->info("✅ Role {$slug} created");
+            }
+        }
 
         foreach (['super_admin', 'shop_admin'] as $slug) {
             $role = Role::where('slug', $slug)->first();
