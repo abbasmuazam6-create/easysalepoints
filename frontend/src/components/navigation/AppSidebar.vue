@@ -393,6 +393,17 @@ const RESTAURANT_MENU_ITEMS = [
   { id: 'rest-orders', label: 'Orders & Bills', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
   { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
   { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
+  // Reused general modules (not fodder-specific): customer & supplier khata
+  {
+    id: 'customers',
+    label: 'Customers / Khata',
+    icon: 'fa-regular fa-user',
+    children: [
+      { id: 'customers-list', label: 'List & Ledger', tabLabel: 'Customers List', icon: 'fa-solid fa-list-ul', path: '/dashboard/customers', component: markRaw(Customers) },
+      { id: 'customers-receipts', label: 'Receipts', tabLabel: 'Customer Receipts', icon: 'fa-regular fa-credit-card', path: '/dashboard/customers/receipts', component: markRaw(CustomerReceipts) },
+    ],
+  },
+  { id: 'suppliers', label: 'Suppliers / Khata', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
   { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
   { id: 'rest-reports', label: 'Reports & Profit', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
   {
