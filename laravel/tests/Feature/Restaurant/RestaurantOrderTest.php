@@ -154,4 +154,44 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(1, $sum->json('data.cancelled.orders'));
         $this->assertNotNull($keep);
     }
+
+    public function test_udhaar_bill_goes_to_customer_khata_and_cancel_reverses_it(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 700);
+        $customerId = $this->makeCustomer($shopId);
+        $balanceBefore = (float) DB::table('customers')->where('id', $customerId)->value('balance');
+
+        // customer is required
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]],
+            'payment' => ['method' => 'credit'],
+        ])->assertStatus(422);
+        $this->assertDatabaseCount('restaurant_orders', 0);
+
+        $res = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]],
+            'payment' => ['method' => 'credit', 'customer_id' => $customerId],
+        ])->assertStatus(201)->assertJsonPath('data.payment_method', 'credit');
+
+        $saleId = $res->json('data.sale_id');
+        $this->assertNotNull($saleId);
+        $sale = DB::table('sales')->where('id', $saleId)->first();
+        $this->assertEquals(1400, (float) $sale->total);
+        $this->assertEquals(1400, (float) $sale->balance);
+        $this->assertEquals(0, (float) $sale->paid);
+        $this->assertDatabaseCount('sale_items', 0);
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertEquals($balanceBefore + 1400, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
+
+        // the mirrored sale cannot be edited or deleted from Customer Receipts
+        $this->deleteJson("/api/customer-receipts/{$saleId}")->assertStatus(422);
+
+        // cancelling the restaurant bill reverses the khata
+        $orderId = $res->json('data.id');
+        $this->postJson("/api/restaurant/orders/{$orderId}/cancel", ['reason' => 'Wrong customer'])->assertOk();
+        $this->assertEquals($balanceBefore, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
+        $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
+    }
 }

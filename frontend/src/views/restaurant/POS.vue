@@ -229,7 +229,41 @@
             :class="payMethod === m.key ? 'border-red-600 bg-red-50 text-red-700' : 'border-gray-200 hover:bg-gray-50'"
             @click="payMethod = m.key"
           >{{ m.label }}</button>
+          <button
+            v-if="settings?.allow_credit"
+            class="py-2 rounded-lg border text-sm font-medium"
+            :class="payMethod === CREDIT_METHOD ? 'border-amber-600 bg-amber-50 text-amber-800' : 'border-gray-200 hover:bg-gray-50'"
+            @click="payMethod = CREDIT_METHOD"
+          >Udhaar</button>
         </div>
+
+        <!-- Udhaar: pick or add the customer whose khata gets this bill -->
+        <div v-if="payMethod === CREDIT_METHOD" class="space-y-2">
+          <div v-if="creditCustomer" class="flex items-center justify-between p-2 rounded-lg bg-amber-50 border border-amber-200">
+            <div>
+              <div class="font-semibold text-sm">{{ creditCustomer.name }}</div>
+              <div class="text-xs text-gray-600">{{ creditCustomer.phone || 'No phone' }} · Current khata {{ fmt(creditCustomer.balance) }}</div>
+            </div>
+            <button class="text-xs text-gray-500 hover:text-red-600" @click="creditCustomer = null">Change</button>
+          </div>
+          <template v-else>
+            <input v-model="customerQuery" placeholder="Search customer by name or phone" class="w-full px-3 py-2 border border-gray-200 rounded-lg" @input="searchCustomers" />
+            <div v-if="customerResults.length" class="max-h-40 overflow-y-auto border border-gray-100 rounded-lg divide-y">
+              <button v-for="c in customerResults" :key="c.id" class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50" @click="creditCustomer = c">
+                {{ c.name }} <span class="text-gray-400">{{ c.phone }}</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input v-model="newCustomerName" placeholder="New customer name" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+              <input v-model="newCustomerPhone" placeholder="Phone" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+            </div>
+            <button class="w-full py-2 rounded-lg border border-gray-200 text-sm hover:bg-gray-50 disabled:opacity-40" :disabled="!newCustomerName.trim() || saving" @click="addCustomer">
+              <i class="fa-solid fa-user-plus mr-1"></i>Add customer
+            </button>
+          </template>
+          <p class="text-xs text-gray-500">The full bill goes on the customer's khata. Payments are received later in Customers › Receipts.</p>
+        </div>
+
         <div v-if="payMethod === 'cash'" class="space-y-2">
           <label class="text-sm text-gray-600">Cash received</label>
           <input v-model.number="amountReceived" type="number" min="0" class="w-full text-2xl font-bold px-3 py-2 border border-gray-200 rounded-lg" @focus="($event.target as HTMLInputElement).select()" />
@@ -241,7 +275,7 @@
             <span class="font-bold">{{ fmt(Math.abs(changeDue)) }}</span>
           </div>
         </div>
-        <div v-else class="space-y-1">
+        <div v-else-if="payMethod !== CREDIT_METHOD" class="space-y-1">
           <label class="text-sm text-gray-600">
             Transaction reference
             <span v-if="selectedMethod?.requires_reference" class="text-red-600">*</span>
@@ -251,7 +285,7 @@
         </div>
         <button
           class="w-full py-3 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700 disabled:opacity-40"
-          :disabled="saving || (payMethod === 'cash' && changeDue < 0)"
+          :disabled="saving || (payMethod === 'cash' && changeDue < 0) || (payMethod === CREDIT_METHOD && !creditCustomer)"
           @click="confirmPay"
         >
           <i class="fa-solid fa-check mr-1"></i>Confirm & Print
@@ -263,7 +297,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS } from '@/api/restaurant';
+import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS, CREDIT_METHOD } from '@/api/restaurant';
 import type { MenuCategory, MenuItem, RestaurantOrder, OrderPayload } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printKot, printKotAndReceipt } from '@/utils/restaurantPrint';
@@ -309,6 +343,14 @@ const showPay = ref(false);
 const payMethod = ref('cash');
 const payReference = ref('');
 const amountReceived = ref<number>(0);
+
+// Udhaar (khata)
+const creditCustomer = ref<any | null>(null);
+const customerQuery = ref('');
+const customerResults = ref<any[]>([]);
+const newCustomerName = ref('');
+const newCustomerPhone = ref('');
+let customerTimer: number | undefined;
 
 let refreshTimer: number | undefined;
 
@@ -508,7 +550,41 @@ async function sendToKitchen() {
   }
 }
 
+function searchCustomers() {
+  if (customerTimer) window.clearTimeout(customerTimer);
+  const q = customerQuery.value.trim();
+  if (q.length < 2) {
+    customerResults.value = [];
+    return;
+  }
+  customerTimer = window.setTimeout(async () => {
+    try {
+      const res = await restaurantApi.searchCustomers(q);
+      const d = res.data?.data;
+      customerResults.value = Array.isArray(d) ? d : d?.data || [];
+    } catch {
+      customerResults.value = [];
+    }
+  }, 300);
+}
+
+async function addCustomer() {
+  try {
+    const res = await restaurantApi.createCustomer({ name: newCustomerName.value.trim(), phone: newCustomerPhone.value.trim() || null });
+    creditCustomer.value = res.data.data;
+    newCustomerName.value = '';
+    newCustomerPhone.value = '';
+  } catch (e) {
+    showToast(apiError(e, 'Could not add customer'), 'error');
+  }
+}
+
 function openPay() {
+  creditCustomer.value = null;
+  customerQuery.value = '';
+  customerResults.value = [];
+  newCustomerName.value = customerName.value || '';
+  newCustomerPhone.value = customerPhone.value || '';
   payMethod.value = paymentMethods.value[0]?.key || 'cash';
   amountReceived.value = Math.ceil(est.value.total);
   payReference.value = '';
@@ -524,6 +600,7 @@ async function confirmPay() {
   saving.value = true;
   const payment = {
     method: payMethod.value,
+    customer_id: payMethod.value === CREDIT_METHOD ? creditCustomer.value?.id ?? null : null,
     reference: payReference.value.trim() || null,
     amount_received: payMethod.value === 'cash' ? Number(amountReceived.value) || null : null,
   };
@@ -546,7 +623,13 @@ async function confirmPay() {
     }
 
     const change = Number(order.change_amount) > 0 ? ` · Change ${fmt(order.change_amount)}` : '';
-    showToast(`Paid · Token #${order.token_label}${change}`, 'success', 5000);
+    showToast(
+      order.payment_method === CREDIT_METHOD
+        ? `Token #${order.token_label} added to ${creditCustomer.value?.name || 'customer'}'s khata`
+        : `Paid · Token #${order.token_label}${change}`,
+      'success',
+      5000
+    );
     showPay.value = false;
     resetCart();
     loadOpenOrders();

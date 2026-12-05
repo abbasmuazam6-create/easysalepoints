@@ -70,6 +70,10 @@ return new class extends Migration
             $table->string('customer_name')->nullable();
             $table->string('customer_phone', 30)->nullable();
             $table->string('customer_address')->nullable();
+            // Udhaar (khata): the customer, and the mirrored row in `sales` that makes the
+            // bill appear in the existing Customer Receipts / ledger screens.
+            $table->foreignId('customer_id')->nullable()->constrained('customers')->nullOnDelete();
+            $table->foreignId('sale_id')->nullable()->constrained('sales')->nullOnDelete();
             $table->string('status', 20)->default('open');          // open, paid, cancelled
             $table->string('kitchen_status', 20)->default('pending'); // pending, ready, served
             $table->decimal('subtotal', 12, 2)->default(0);

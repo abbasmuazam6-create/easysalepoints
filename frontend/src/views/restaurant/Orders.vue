@@ -104,7 +104,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { restaurantApi, money, apiError, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
+import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printReceipt, printKot } from '@/utils/restaurantPrint';
 import { useToastStore } from '@/stores/toast';
@@ -135,7 +135,7 @@ const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
 const time = (s: string) => new Date(s).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 const qty = (v: any) => Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2);
 const methods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
-const methodLabel = (k?: string | null) => (k ? settings.value?.payment_methods.find((m) => m.key === k)?.label || k : '-');
+const methodLabel = (k?: string | null) => paymentLabel(k, settings.value);
 const statusClass = (s: string) =>
   s === 'paid' ? 'bg-green-100 text-green-700' : s === 'open' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700';
 

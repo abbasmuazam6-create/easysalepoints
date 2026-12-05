@@ -139,7 +139,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { restaurantApi, money, apiError, ORDER_TYPE_LABELS } from '@/api/restaurant';
+import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { useToastStore } from '@/stores/toast';
 
@@ -163,7 +163,7 @@ const cashCounted = ref<number | null>(null);
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) + '%' : '-');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
-const methodLabel = (k?: string | null) => (k ? settings.value?.payment_methods.find((m) => m.key === k)?.label || k : '-');
+const methodLabel = (k?: string | null) => paymentLabel(k, settings.value);
 const cashExpected = computed(() => Number(data.value?.by_payment_method?.find((p: any) => p.payment_method === 'cash')?.amount || 0));
 const cashDiff = computed(() => Math.round(((Number(cashCounted.value) || 0) - cashExpected.value) * 100) / 100);
 

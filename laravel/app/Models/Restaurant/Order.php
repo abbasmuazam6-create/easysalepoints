@@ -48,6 +48,11 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function customer()
+    {
+        return $this->belongsTo(\App\Models\Customer::class);
+    }
+
     public function paidByUser()
     {
         return $this->belongsTo(User::class, 'paid_by');

@@ -47,6 +47,9 @@ class RestaurantSettings
                 ['key' => 'card', 'label' => 'Card', 'active' => true, 'requires_reference' => false],
             ],
 
+            // Udhaar: allow putting a bill on a customer's khata (shows in Customer Receipts)
+            'allow_credit' => true,
+
             // Printing
             'receipt_copies' => 1,
             'kot_copies' => 1,

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api\Restaurant;
 
 use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\Payment;
+use App\Models\Sale;
 use App\Models\Restaurant\MenuItem;
 use App\Models\Restaurant\Order;
 use App\Models\Shop;
@@ -22,6 +25,9 @@ use Illuminate\Support\Facades\Validator;
  */
 class RestaurantOrderController extends RestaurantBaseController
 {
+    /** Reserved payment method key: the whole bill goes on the customer's khata. */
+    public const CREDIT = 'credit';
+
     // ============================================================
     // LIST
     // ============================================================
@@ -224,13 +230,20 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail('Order is already cancelled.');
         }
 
-        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method']);
-        $order->update([
-            'status' => 'cancelled',
-            'cancelled_by' => $request->user()->id,
-            'cancelled_at' => now(),
-            'cancel_reason' => $request->reason,
-        ]);
+        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method', 'sale_id']);
+        try {
+            DB::transaction(function () use ($order, $request) {
+                $this->reverseCredit($order);
+                $order->update([
+                    'status' => 'cancelled',
+                    'cancelled_by' => $request->user()->id,
+                    'cancelled_at' => now(),
+                    'cancel_reason' => $request->reason,
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
         $this->audit($request, $shop, 'restaurant_order.cancelled', $order, $before, ['reason' => $request->reason]);
 
         return $this->ok($order->fresh(['items']), 'Order cancelled');
@@ -303,12 +316,16 @@ class RestaurantOrderController extends RestaurantBaseController
     protected function paymentRules(array $settings, bool $optional): array
     {
         $methods = RestaurantSettings::activeKeys($settings, 'payment_methods') ?: ['cash'];
+        if (!empty($settings['allow_credit'])) {
+            $methods[] = self::CREDIT; // udhaar / khata
+        }
 
         return [
             'payment' => ($optional ? 'nullable' : 'required') . '|array',
-            'payment.method' => 'required_with:payment|in:' . implode(',', $methods),
+            'payment.method' => 'required_with:payment|in:' . implode(',', array_unique($methods)),
             'payment.reference' => 'nullable|string|max:100',
             'payment.amount_received' => 'nullable|numeric|min:0',
+            'payment.customer_id' => 'nullable|integer',
         ];
     }
 
@@ -381,6 +398,11 @@ class RestaurantOrderController extends RestaurantBaseController
 
     protected function applyPayment(Order $order, array $settings, array $payment, int $userId): void
     {
+        if (($payment['method'] ?? null) === self::CREDIT) {
+            $this->applyCredit($order, (int) ($payment['customer_id'] ?? 0), $userId);
+            return;
+        }
+
         $method = collect($settings['payment_methods'])->firstWhere('key', $payment['method']);
         $reference = trim((string) ($payment['reference'] ?? ''));
         if ($method && !empty($method['requires_reference']) && $reference === '') {
@@ -405,6 +427,86 @@ class RestaurantOrderController extends RestaurantBaseController
             'paid_by' => $userId,
             'paid_at' => now(),
         ]);
+    }
+
+    /**
+     * Udhaar: put the WHOLE bill on a customer's khata.
+     * Mirrors exactly what SaleController does for a credit sale (a `sales` row with
+     * balance = total, and customer.balance += total), but with NO sale items and NO
+     * stock change. The existing Customer Receipts screen then shows it as unpaid and
+     * takes full / partial payments the normal way.
+     */
+    protected function applyCredit(Order $order, int $customerId, int $userId): void
+    {
+        $customer = $customerId
+            ? Customer::where('shop_id', $order->shop_id)->where('id', $customerId)->lockForUpdate()->first()
+            : null;
+        if (!$customer) {
+            throw new \RuntimeException('Select a customer to put this bill on udhaar (khata).');
+        }
+
+        $total = (float) $order->total;
+
+        $sale = Sale::create([
+            'shop_id' => $order->shop_id,
+            'customer_id' => $customer->id,
+            'user_id' => $userId,
+            'sale_date' => now()->toDateString(),
+            'subtotal' => $order->subtotal,
+            'discount_type' => 'fixed',
+            'discount_value' => $order->discount_amount,
+            'total' => $total,
+            'paid' => 0,
+            'balance' => $total,
+            'payment_method' => self::CREDIT,
+            'notes' => "Restaurant token #{$order->token_label} ({$order->order_no})",
+            'status' => 'completed',
+            'created_by' => $userId,
+            'updated_by' => $userId,
+        ]);
+
+        $customer->balance = (float) ($customer->balance ?? 0) + $total;
+        $customer->save();
+
+        $order->update([
+            'status' => 'paid', // bill is closed; the money is owed on the khata
+            'paid_amount' => 0,
+            'change_amount' => 0,
+            'payment_method' => self::CREDIT,
+            'payment_reference' => $sale->invoice_number,
+            'customer_id' => $customer->id,
+            'customer_name' => $order->customer_name ?: $customer->name,
+            'customer_phone' => $order->customer_phone ?: $customer->phone,
+            'sale_id' => $sale->id,
+            'paid_by' => $userId,
+            'paid_at' => now(),
+        ]);
+    }
+
+    /** Undo an udhaar bill when it is cancelled. Refused once any khata payment was received. */
+    protected function reverseCredit(Order $order): void
+    {
+        if (!$order->sale_id) {
+            return;
+        }
+        $sale = Sale::where('shop_id', $order->shop_id)->lockForUpdate()->find($order->sale_id);
+        if (!$sale) {
+            return;
+        }
+        $hasPayments = (float) $sale->paid > 0
+            || Payment::where('payable_type', Sale::class)->where('payable_id', $sale->id)->exists();
+        if ($hasPayments) {
+            throw new \RuntimeException('The customer already paid part of this udhaar bill in Customer Receipts. Reverse that payment first.');
+        }
+
+        if ($sale->customer_id) {
+            $customer = Customer::where('shop_id', $order->shop_id)->lockForUpdate()->find($sale->customer_id);
+            if ($customer) {
+                $customer->balance = (float) ($customer->balance ?? 0) - (float) $sale->balance;
+                $customer->save();
+            }
+        }
+        $sale->delete(); // soft delete, same as deleting a sale today
     }
 
     protected function audit(Request $request, Shop $shop, string $action, Order $order, ?array $before, array $extra = []): void

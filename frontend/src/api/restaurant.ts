@@ -33,6 +33,7 @@ export interface RestaurantSettings {
   receipt_footer: string;
   show_logo_on_receipt: boolean;
   payment_qr_text: string;
+  allow_credit: boolean;
 }
 
 export interface RestaurantShopInfo {
@@ -110,6 +111,8 @@ export interface RestaurantOrder {
   payment_method?: string | null;
   payment_reference?: string | null;
   paid_at?: string | null;
+  customer_id?: number | null;
+  sale_id?: number | null;
   cancel_reason?: string | null;
   receipt_print_count: number;
   kot_print_count: number;
@@ -134,6 +137,7 @@ export interface OrderPayload {
 
 export interface PaymentPayload {
   method: string;
+  customer_id?: number | null;
   reference?: string | null;
   amount_received?: number | null;
 }
@@ -182,6 +186,10 @@ export const restaurantApi = {
   setKitchenStatus: (id: number, kitchen_status: 'pending' | 'ready' | 'served') =>
     api.post(`/restaurant/orders/${id}/kitchen-status`, { kitchen_status }),
 
+  // Customers (existing general module) for udhaar
+  searchCustomers: (search: string) => api.get('/customers', { params: { search, per_page: 10 } }),
+  createCustomer: (data: { name: string; phone?: string | null; address?: string | null }) => api.post('/customers', data),
+
   // Reports
   getSummary: (params?: { from?: string; to?: string }) => api.get('/restaurant/reports/summary', { params }),
 };
@@ -204,6 +212,16 @@ export function money(value: number | string | null | undefined, currency = 'Rs'
     maximumFractionDigits: 2,
   });
   return `${currency} ${formatted}`;
+}
+
+export const CREDIT_METHOD = 'credit';
+export const CREDIT_LABEL = 'Udhaar (Khata)';
+
+/** Label of a payment method key, including the reserved udhaar key. */
+export function paymentLabel(key: string | null | undefined, settings?: RestaurantSettings | null): string {
+  if (!key) return '-';
+  if (key === CREDIT_METHOD) return CREDIT_LABEL;
+  return settings?.payment_methods.find((m) => m.key === key)?.label || key;
 }
 
 export const ORDER_TYPE_LABELS: Record<string, string> = {

@@ -6,7 +6,7 @@
  * page (cut), and reprints are marked "DUPLICATE".
  */
 import type { RestaurantOrder, RestaurantSettings, RestaurantShopInfo } from '@/api/restaurant';
-import { ORDER_TYPE_LABELS } from '@/api/restaurant';
+import { ORDER_TYPE_LABELS, paymentLabel, CREDIT_METHOD } from '@/api/restaurant';
 
 const esc = (v: any) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -71,7 +71,8 @@ function receiptHtml(
     `<tr class="${cls}"><td>${label}</td><td class="r">${cur} ${num(value)}</td></tr>`;
 
   const paid = order.status === 'paid';
-  const method = settings.payment_methods.find((m) => m.key === order.payment_method)?.label || order.payment_method || '';
+  const method = paymentLabel(order.payment_method, settings);
+  const credit = order.payment_method === CREDIT_METHOD;
 
   return `<div class="ticket">
     <div class="c">
@@ -102,10 +103,11 @@ function receiptHtml(
       ${Number(order.tax_amount) > 0 ? row(`${esc(settings.tax_label || 'Tax')} (${num(order.tax_percent)}%)`, order.tax_amount) : ''}
       ${Number(order.delivery_fee) > 0 ? row('Delivery', order.delivery_fee) : ''}
       ${row('TOTAL', order.total, 'grand')}
-      ${paid ? row(`Paid (${esc(method)})`, Number(order.paid_amount) + Number(order.change_amount)) : ''}
+      ${paid && !credit ? row(`Paid (${esc(method)})`, Number(order.paid_amount) + Number(order.change_amount)) : ''}
+      ${credit ? row('On khata (udhaar)', order.total) : ''}
       ${paid && Number(order.change_amount) > 0 ? row('Change', order.change_amount) : ''}
     </table>
-    ${paid && order.payment_reference ? `<div>Ref: ${esc(order.payment_reference)}</div>` : ''}
+    ${paid && order.payment_reference ? `<div>${credit ? 'Khata bill' : 'Ref'}: ${esc(order.payment_reference)}</div>` : ''}
     ${!paid && order.status !== 'cancelled' ? '<div class="c b">*** UNPAID ***</div>' : ''}
     ${order.status === 'cancelled' ? '<div class="c b">*** CANCELLED ***</div>' : ''}
     ${!paid && settings.payment_qr_text ? `<hr><div class="c">${esc(settings.payment_qr_text)}</div>` : ''}
