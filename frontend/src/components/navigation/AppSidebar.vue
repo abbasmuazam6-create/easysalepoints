@@ -146,6 +146,14 @@ import Categories from '@/views/settings/Categories.vue';
 import ExpenseCategoriesSettings from '@/views/settings/ExpenseCategories.vue';
 import Brands from '@/views/settings/Brands.vue';
 
+// Restaurant module (only shown for shops of type "restaurant")
+import RestaurantPOS from '@/views/restaurant/POS.vue';
+import RestaurantOrders from '@/views/restaurant/Orders.vue';
+import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
+import RestaurantMenu from '@/views/restaurant/Menu.vue';
+import RestaurantReports from '@/views/restaurant/Reports.vue';
+import RestaurantSettings from '@/views/restaurant/Settings.vue';
+
 // ============================================================
 // PROPS & EMITS
 // ============================================================
@@ -375,7 +383,43 @@ const BASE_MENU_ITEMS = [
   },
 ];
 
+// ============================================================
+// ✅ RESTAURANT MENU (used ONLY when the selected shop is a restaurant;
+//    every other shop type keeps the exact menu below)
+// ============================================================
+const RESTAURANT_MENU_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(Dashboard) },
+  { id: 'rest-pos', label: 'Restaurant POS', tabLabel: 'Restaurant POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
+  { id: 'rest-orders', label: 'Orders & Bills', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
+  { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
+  { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
+  { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
+  { id: 'rest-reports', label: 'Reports & Profit', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: 'fa-solid fa-gear',
+    children: [
+      { id: 'rest-settings', label: 'Restaurant', tabLabel: 'Restaurant Settings', icon: 'fa-solid fa-store', path: '/dashboard/restaurant/settings', component: markRaw(RestaurantSettings) },
+      { id: 'general-settings', label: 'General', tabLabel: 'General Settings', icon: 'fa-solid fa-sliders-h', path: '/dashboard/settings/general', component: markRaw(GeneralSettings) },
+      { id: 'expense-categories', label: 'Expense Categories', tabLabel: 'Expense Categories', icon: 'fa-solid fa-coins', path: '/dashboard/settings/categories/expense', component: markRaw(ExpenseCategoriesSettings) },
+    ],
+  },
+];
+
+const restaurantMenuItems = computed<any[]>(() => {
+  if (authStore.isSuperAdmin) return RESTAURANT_MENU_ITEMS;
+  return RESTAURANT_MENU_ITEMS
+    .map((item: any) => item.children
+      ? { ...item, children: item.children.filter((c: any) => hasPermissionForMenuItem(c.id)) }
+      : item)
+    .filter((item: any) => item.id === 'dashboard'
+      || (item.children ? item.children.length > 0 : hasPermissionForMenuItem(item.id)));
+});
+
 const filteredMenuItems = computed(() => {
+  if (shopType.value === 'restaurant') return restaurantMenuItems.value;
+
   let items = [...BASE_MENU_ITEMS];
 
   const productsIndex = items.findIndex(item => item.id === 'products');
@@ -483,6 +527,13 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'product-categories': 'settings.view',
         'expense-categories': 'settings.view',
         'brand-settings': 'settings.view',
+        // Restaurant module
+        'rest-pos': 'restaurant-pos.view',
+        'rest-orders': 'restaurant-orders.view',
+        'rest-kitchen': 'restaurant-kitchen.view',
+        'rest-menu': 'restaurant-menu.view',
+        'rest-reports': 'restaurant-reports.view',
+        'rest-settings': 'restaurant-settings.view',
     };
     
     const requiredPermission = permissionMap[menuId];

@@ -104,6 +104,16 @@ const router = createRouter({
         },
 
         // ============================================================
+        // RESTAURANT MODULE (menu entries only appear for restaurant shops)
+        // ============================================================
+        { path: 'restaurant/pos', name: 'RestaurantPOS', component: () => import('@/views/restaurant/POS.vue'), meta: { title: 'Restaurant POS' } },
+        { path: 'restaurant/orders', name: 'RestaurantOrders', component: () => import('@/views/restaurant/Orders.vue'), meta: { title: 'Orders' } },
+        { path: 'restaurant/kitchen', name: 'RestaurantKitchen', component: () => import('@/views/restaurant/Kitchen.vue'), meta: { title: 'Kitchen' } },
+        { path: 'restaurant/menu', name: 'RestaurantMenu', component: () => import('@/views/restaurant/Menu.vue'), meta: { title: 'Menu' } },
+        { path: 'restaurant/reports', name: 'RestaurantReports', component: () => import('@/views/restaurant/Reports.vue'), meta: { title: 'Restaurant Reports' } },
+        { path: 'restaurant/settings', name: 'RestaurantSettings', component: () => import('@/views/restaurant/Settings.vue'), meta: { title: 'Restaurant Settings' } },
+
+        // ============================================================
         // PRODUCTS
         // ============================================================
         {

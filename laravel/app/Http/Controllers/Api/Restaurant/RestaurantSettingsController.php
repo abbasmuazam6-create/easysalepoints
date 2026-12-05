@@ -8,6 +8,7 @@ use App\Models\Restaurant\MenuItem;
 use App\Services\Restaurant\RestaurantSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class RestaurantSettingsController extends RestaurantBaseController
@@ -25,6 +26,7 @@ class RestaurantSettingsController extends RestaurantBaseController
                 'phone' => $shop->phone,
                 'address' => $shop->address,
                 'logo' => $shop->logo,
+                'logo_url' => $shop->logo ? Storage::disk('public')->url($shop->logo) : null,
             ],
             'menu_is_empty' => !MenuCategory::where('shop_id', $shop->id)->exists(),
         ]);

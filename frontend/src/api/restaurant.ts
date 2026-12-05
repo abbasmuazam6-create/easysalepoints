@@ -1,0 +1,222 @@
+import api from './index';
+
+// ============================================================
+// TYPES
+// ============================================================
+export interface RestaurantOption {
+  key: string;
+  label: string;
+  active: boolean;
+  requires_reference?: boolean;
+}
+
+export interface RestaurantSettings {
+  token_prefix: string;
+  token_digits: number;
+  currency: string;
+  tax_percent: number;
+  tax_label: string;
+  service_charge_percent: number;
+  delivery_fee: number;
+  max_discount_percent: number;
+  order_types: RestaurantOption[];
+  tables: string[];
+  payment_methods: RestaurantOption[];
+  receipt_copies: number;
+  kot_copies: number;
+  cashier_can_change_copies: boolean;
+  auto_print_kot: boolean;
+  auto_print_receipt: boolean;
+  paper_width_mm: number;
+  receipt_language: 'en' | 'ur' | 'both';
+  receipt_header: string;
+  receipt_footer: string;
+  show_logo_on_receipt: boolean;
+  payment_qr_text: string;
+}
+
+export interface RestaurantShopInfo {
+  id: number;
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  logo?: string | null;
+  logo_url?: string | null;
+}
+
+export interface MenuCategory {
+  id: number;
+  name: string;
+  name_ur?: string | null;
+  color?: string | null;
+  sort_order: number;
+  is_active?: boolean;
+  items_count?: number;
+}
+
+export interface MenuItem {
+  id: number;
+  category_id: number | null;
+  name: string;
+  name_ur?: string | null;
+  description?: string | null;
+  price: number | string;
+  cost_price?: number | string | null;
+  unit: string;
+  allow_decimal_qty: boolean;
+  image?: string | null;
+  image_url?: string | null;
+  kitchen_station?: string | null;
+  is_available: boolean;
+  sort_order: number;
+  category?: { id: number; name: string } | null;
+}
+
+export interface OrderItem {
+  id?: number;
+  menu_item_id: number | null;
+  name: string;
+  name_ur?: string | null;
+  unit?: string | null;
+  unit_price: number | string;
+  quantity: number | string;
+  line_total: number | string;
+  notes?: string | null;
+}
+
+export interface RestaurantOrder {
+  id: number;
+  order_no: string;
+  business_date: string;
+  token_no: number;
+  token_label: string;
+  order_type: 'dine_in' | 'takeaway' | 'delivery';
+  table_label?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  customer_address?: string | null;
+  status: 'open' | 'paid' | 'cancelled';
+  kitchen_status: 'pending' | 'ready' | 'served';
+  subtotal: number | string;
+  discount_amount: number | string;
+  service_charge_percent: number | string;
+  service_charge_amount: number | string;
+  tax_percent: number | string;
+  tax_amount: number | string;
+  delivery_fee: number | string;
+  total: number | string;
+  paid_amount: number | string;
+  change_amount: number | string;
+  payment_method?: string | null;
+  payment_reference?: string | null;
+  paid_at?: string | null;
+  cancel_reason?: string | null;
+  receipt_print_count: number;
+  kot_print_count: number;
+  notes?: string | null;
+  created_at: string;
+  items: OrderItem[];
+  user?: { id: number; name: string } | null;
+  paid_by_user?: { id: number; name: string } | null;
+}
+
+export interface OrderPayload {
+  order_type: string;
+  table_label?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  customer_address?: string | null;
+  notes?: string | null;
+  discount_amount?: number;
+  items: Array<{ menu_item_id: number; quantity: number; notes?: string | null }>;
+  payment?: PaymentPayload | null;
+}
+
+export interface PaymentPayload {
+  method: string;
+  reference?: string | null;
+  amount_received?: number | null;
+}
+
+// ============================================================
+// API
+// ============================================================
+export const restaurantApi = {
+  // Settings
+  getSettings: () => api.get('/restaurant/settings'),
+  saveSettings: (settings: Partial<RestaurantSettings>) => api.put('/restaurant/settings', { settings }),
+  addStarterMenu: () => api.post('/restaurant/setup/starter-menu'),
+
+  // POS
+  getPosMenu: () => api.get('/restaurant/pos/menu'),
+
+  // Menu management
+  getCategories: () => api.get('/restaurant/menu/categories'),
+  createCategory: (data: Partial<MenuCategory>) => api.post('/restaurant/menu/categories', data),
+  updateCategory: (id: number, data: Partial<MenuCategory>) => api.put(`/restaurant/menu/categories/${id}`, data),
+  deleteCategory: (id: number) => api.delete(`/restaurant/menu/categories/${id}`),
+  getItems: (params?: Record<string, any>) => api.get('/restaurant/menu/items', { params }),
+  createItem: (data: Partial<MenuItem>) => api.post('/restaurant/menu/items', data),
+  updateItem: (id: number, data: Partial<MenuItem>) => api.put(`/restaurant/menu/items/${id}`, data),
+  deleteItem: (id: number) => api.delete(`/restaurant/menu/items/${id}`),
+  toggleItem: (id: number) => api.post(`/restaurant/menu/items/${id}/toggle`),
+  uploadItemImage: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    return api.post(`/restaurant/menu/items/${id}/image`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+
+  // Orders
+  getOrders: (params?: Record<string, any>) => api.get('/restaurant/orders', { params }),
+  getOrder: (id: number) => api.get(`/restaurant/orders/${id}`),
+  createOrder: (data: OrderPayload) => api.post('/restaurant/orders', data),
+  updateOrder: (id: number, data: OrderPayload) => api.put(`/restaurant/orders/${id}`, data),
+  payOrder: (id: number, payment: PaymentPayload) => api.post(`/restaurant/orders/${id}/pay`, { payment }),
+  cancelOrder: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/cancel`, { reason }),
+  markPrinted: (id: number, type: 'receipt' | 'kot') => api.post(`/restaurant/orders/${id}/printed`, { type }),
+
+  // Kitchen
+  getKitchenOrders: (params?: Record<string, any>) => api.get('/restaurant/kitchen/orders', { params }),
+  setKitchenStatus: (id: number, kitchen_status: 'pending' | 'ready' | 'served') =>
+    api.post(`/restaurant/orders/${id}/kitchen-status`, { kitchen_status }),
+
+  // Reports
+  getSummary: (params?: { from?: string; to?: string }) => api.get('/restaurant/reports/summary', { params }),
+};
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+/** Use a same-origin path for uploaded files so it works on live and in local dev. */
+export function mediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const i = url.indexOf('/storage/');
+  return i >= 0 ? url.substring(i) : url;
+}
+
+export function money(value: number | string | null | undefined, currency = 'Rs'): string {
+  const n = Number(value || 0);
+  const formatted = n.toLocaleString('en-PK', {
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return `${currency} ${formatted}`;
+}
+
+export const ORDER_TYPE_LABELS: Record<string, string> = {
+  dine_in: 'Dine-In',
+  takeaway: 'Takeaway',
+  delivery: 'Delivery',
+};
+
+export function apiError(e: any, fallback = 'Something went wrong'): string {
+  const data = e?.response?.data;
+  if (data?.errors) {
+    const first = Object.values(data.errors)[0] as any;
+    if (Array.isArray(first) && first.length) return String(first[0]);
+  }
+  return data?.message || fallback;
+}
