@@ -19,6 +19,9 @@
         <testsuite name="Characterization">
             <directory>tests/Feature/Characterization</directory>
         </testsuite>
+        <testsuite name="Restaurant">
+            <directory>tests/Feature/Restaurant</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

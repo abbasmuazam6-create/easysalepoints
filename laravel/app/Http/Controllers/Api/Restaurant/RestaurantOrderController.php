@@ -1,0 +1,429 @@
+<?php
+
+namespace App\Http\Controllers\Api\Restaurant;
+
+use App\Models\AuditLog;
+use App\Models\Restaurant\MenuItem;
+use App\Models\Restaurant\Order;
+use App\Models\Shop;
+use App\Services\Restaurant\RestaurantSettings;
+use App\Services\Restaurant\TokenService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+
+/**
+ * Restaurant orders. Completely separate from SaleController:
+ * no products, no stock_movements, no sales rows are touched.
+ *
+ * Money rule: the client only sends menu item ids, quantities and a discount.
+ * Prices, tax, service charge and totals are always computed here on the server.
+ */
+class RestaurantOrderController extends RestaurantBaseController
+{
+    // ============================================================
+    // LIST
+    // ============================================================
+    public function index(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $q = Order::where('shop_id', $shop->id)->with(['items', 'user:id,name']);
+
+        if ($request->filled('from') || $request->filled('to')) {
+            if ($request->filled('from')) $q->whereDate('business_date', '>=', $request->from);
+            if ($request->filled('to')) $q->whereDate('business_date', '<=', $request->to);
+        } elseif (!$request->boolean('all_dates')) {
+            $q->whereDate('business_date', $request->input('date', now()->toDateString()));
+        }
+
+        if ($request->filled('status')) {
+            $q->whereIn('status', explode(',', $request->status));
+        }
+        if ($request->filled('kitchen_status')) {
+            $q->whereIn('kitchen_status', explode(',', $request->kitchen_status));
+        }
+        if ($request->filled('order_type')) {
+            $q->where('order_type', $request->order_type);
+        }
+        if ($request->filled('search')) {
+            $s = $request->search;
+            $q->where(fn ($w) => $w->where('token_label', 'like', "%{$s}%")
+                ->orWhere('order_no', 'like', "%{$s}%")
+                ->orWhere('customer_name', 'like', "%{$s}%")
+                ->orWhere('customer_phone', 'like', "%{$s}%")
+                ->orWhere('table_label', 'like', "%{$s}%"));
+        }
+
+        $sort = $request->input('sort', 'desc') === 'asc' ? 'asc' : 'desc';
+        return $this->ok($q->orderBy('id', $sort)->limit(500)->get());
+    }
+
+    public function show(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $order = Order::where('shop_id', $shop->id)
+            ->with(['items', 'user:id,name', 'paidByUser:id,name'])
+            ->findOrFail($id);
+
+        return $this->ok($order);
+    }
+
+    // ============================================================
+    // CREATE (sends to kitchen; optionally pays at once)
+    // ============================================================
+    public function store(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $settings = RestaurantSettings::get($shop->id);
+        $v = Validator::make($request->all(), $this->orderRules($settings) + $this->paymentRules($settings, true));
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+        $data = $v->validated();
+
+        if (($data['discount_amount'] ?? 0) > 0 && !$request->user()->hasPermission('restaurant-orders.discount', $shop->id)) {
+            return $this->fail('You are not allowed to give discounts.', 403);
+        }
+
+        try {
+            $order = DB::transaction(function () use ($shop, $settings, $data, $request) {
+                $date = now()->toDateString();
+                $tokenNo = TokenService::next($shop->id, $date);
+                $tokenLabel = TokenService::label($tokenNo, $settings);
+
+                $order = Order::create([
+                    'shop_id' => $shop->id,
+                    'user_id' => $request->user()->id,
+                    'order_no' => 'RO-' . now()->format('ymd') . '-' . str_pad((string) $tokenNo, 4, '0', STR_PAD_LEFT),
+                    'business_date' => $date,
+                    'token_no' => $tokenNo,
+                    'token_label' => $tokenLabel,
+                    'source' => 'pos',
+                    'order_type' => $data['order_type'],
+                    'table_label' => $data['order_type'] === 'dine_in' ? ($data['table_label'] ?? null) : null,
+                    'customer_name' => $data['customer_name'] ?? null,
+                    'customer_phone' => $data['customer_phone'] ?? null,
+                    'customer_address' => $data['customer_address'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                    'status' => 'open',
+                    'kitchen_status' => 'pending',
+                ]);
+
+                $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+
+                if (!empty($data['payment'])) {
+                    $this->applyPayment($order, $settings, $data['payment'], $request->user()->id);
+                }
+
+                return $order;
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Restaurant order create failed: ' . $e->getMessage(), ['shop_id' => $shop->id]);
+            return $this->fail('Could not save the order. Please try again.', 500);
+        }
+
+        return $this->ok($order->fresh(['items', 'user:id,name', 'paidByUser:id,name']), 'Order saved - token ' . $order->token_label, 201);
+    }
+
+    // ============================================================
+    // UPDATE ITEMS of an open (unpaid) order, e.g. table orders more
+    // ============================================================
+    public function update(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $settings = RestaurantSettings::get($shop->id);
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        if ($order->status !== 'open') {
+            return $this->fail('Only open (unpaid) orders can be changed.');
+        }
+
+        $v = Validator::make($request->all(), $this->orderRules($settings));
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+        $data = $v->validated();
+
+        if (($data['discount_amount'] ?? 0) > 0 && !$request->user()->hasPermission('restaurant-orders.discount', $shop->id)) {
+            return $this->fail('You are not allowed to give discounts.', 403);
+        }
+
+        try {
+            DB::transaction(function () use ($order, $shop, $settings, $data) {
+                $locked = Order::where('id', $order->id)->lockForUpdate()->first();
+                if ($locked->status !== 'open') {
+                    throw new \RuntimeException('This order was already paid or cancelled.');
+                }
+
+                $locked->update([
+                    'order_type' => $data['order_type'],
+                    'table_label' => $data['order_type'] === 'dine_in' ? ($data['table_label'] ?? null) : null,
+                    'customer_name' => $data['customer_name'] ?? null,
+                    'customer_phone' => $data['customer_phone'] ?? null,
+                    'customer_address' => $data['customer_address'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                    'kitchen_status' => 'pending', // new items go back to the kitchen
+                ]);
+                $locked->items()->delete();
+                $this->writeItemsAndTotals($locked, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+
+        return $this->ok($order->fresh(['items', 'user:id,name']), 'Order updated');
+    }
+
+    // ============================================================
+    // PAY
+    // ============================================================
+    public function pay(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $settings = RestaurantSettings::get($shop->id);
+        $v = Validator::make($request->all(), $this->paymentRules($settings, false));
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+
+        try {
+            $order = DB::transaction(function () use ($shop, $id, $settings, $v, $request) {
+                $order = Order::where('shop_id', $shop->id)->lockForUpdate()->findOrFail($id);
+                if ($order->status !== 'open') {
+                    throw new \RuntimeException('This order is already ' . $order->status . '.');
+                }
+                $this->applyPayment($order, $settings, $v->validated()['payment'], $request->user()->id);
+                return $order;
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+
+        return $this->ok($order->fresh(['items', 'user:id,name', 'paidByUser:id,name']), 'Payment received');
+    }
+
+    // ============================================================
+    // CANCEL (void) - needs its own permission, always audited
+    // ============================================================
+    public function cancel(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255']);
+        if ($v->fails()) return $this->fail('Please give a reason for cancelling.', 422, $v->errors());
+
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        if ($order->status === 'cancelled') {
+            return $this->fail('Order is already cancelled.');
+        }
+
+        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method']);
+        $order->update([
+            'status' => 'cancelled',
+            'cancelled_by' => $request->user()->id,
+            'cancelled_at' => now(),
+            'cancel_reason' => $request->reason,
+        ]);
+        $this->audit($request, $shop, 'restaurant_order.cancelled', $order, $before, ['reason' => $request->reason]);
+
+        return $this->ok($order->fresh(['items']), 'Order cancelled');
+    }
+
+    // ============================================================
+    // KITCHEN STATUS
+    // ============================================================
+    public function kitchenStatus(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $v = Validator::make($request->all(), ['kitchen_status' => 'required|in:pending,ready,served']);
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        $order->update([
+            'kitchen_status' => $request->kitchen_status,
+            'ready_at' => $request->kitchen_status === 'ready' ? now() : $order->ready_at,
+        ]);
+
+        return $this->ok($order->fresh(), 'Kitchen status updated');
+    }
+
+    // ============================================================
+    // PRINT COUNTER (so reprints show "DUPLICATE" and are audited)
+    // ============================================================
+    public function markPrinted(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $v = Validator::make($request->all(), ['type' => 'required|in:receipt,kot']);
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+
+        $column = $request->type === 'kot' ? 'kot_print_count' : 'receipt_print_count';
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        $order->increment($column);
+
+        if ($order->fresh()->{$column} > 1) {
+            $this->audit($request, $shop, "restaurant_order.reprint_{$request->type}", $order, null, ['count' => $order->fresh()->{$column}]);
+        }
+
+        return $this->ok(['count' => $order->fresh()->{$column}]);
+    }
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+    protected function orderRules(array $settings): array
+    {
+        $types = RestaurantSettings::activeKeys($settings, 'order_types') ?: ['dine_in', 'takeaway', 'delivery'];
+
+        return [
+            'order_type' => 'required|in:' . implode(',', $types),
+            'table_label' => 'nullable|string|max:50',
+            'customer_name' => 'nullable|string|max:150',
+            'customer_phone' => 'nullable|string|max:30',
+            'customer_address' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:500',
+            'discount_amount' => 'nullable|numeric|min:0',
+            'items' => 'required|array|min:1|max:200',
+            'items.*.menu_item_id' => 'required|integer',
+            'items.*.quantity' => 'required|numeric|min:0.001|max:9999',
+            'items.*.notes' => 'nullable|string|max:255',
+        ];
+    }
+
+    protected function paymentRules(array $settings, bool $optional): array
+    {
+        $methods = RestaurantSettings::activeKeys($settings, 'payment_methods') ?: ['cash'];
+
+        return [
+            'payment' => ($optional ? 'nullable' : 'required') . '|array',
+            'payment.method' => 'required_with:payment|in:' . implode(',', $methods),
+            'payment.reference' => 'nullable|string|max:100',
+            'payment.amount_received' => 'nullable|numeric|min:0',
+        ];
+    }
+
+    /** Re-price every line from the menu (server is the source of truth) and recompute totals. */
+    protected function writeItemsAndTotals(Order $order, Shop $shop, array $settings, array $lines, float $discount): void
+    {
+        $ids = array_unique(array_map(fn ($l) => (int) $l['menu_item_id'], $lines));
+        $menu = MenuItem::where('shop_id', $shop->id)->whereIn('id', $ids)->get()->keyBy('id');
+
+        $subtotal = 0.0;
+        $costTotal = 0.0;
+
+        foreach ($lines as $line) {
+            $item = $menu->get((int) $line['menu_item_id']);
+            if (!$item) {
+                throw new \RuntimeException('A menu item in this order no longer exists. Refresh the menu.');
+            }
+            if (!$item->is_available) {
+                throw new \RuntimeException("{$item->name} is sold out.");
+            }
+            $qty = (float) $line['quantity'];
+            if (!$item->allow_decimal_qty && floor($qty) != $qty) {
+                throw new \RuntimeException("{$item->name} must be ordered in whole numbers.");
+            }
+
+            $price = (float) $item->price;
+            $cost = (float) ($item->cost_price ?? 0);
+            $lineTotal = round($price * $qty, 2);
+
+            $order->items()->create([
+                'menu_item_id' => $item->id,
+                'name' => $item->name,
+                'name_ur' => $item->name_ur,
+                'unit' => $item->unit,
+                'unit_price' => $price,
+                'unit_cost' => $cost,
+                'quantity' => $qty,
+                'line_total' => $lineTotal,
+                'notes' => $line['notes'] ?? null,
+            ]);
+
+            $subtotal += $lineTotal;
+            $costTotal += round($cost * $qty, 2);
+        }
+
+        $maxDiscount = round($subtotal * ((float) $settings['max_discount_percent']) / 100, 2);
+        if ($discount > $maxDiscount) {
+            throw new \RuntimeException('Discount is more than the allowed limit (' . $settings['max_discount_percent'] . '%).');
+        }
+
+        $afterDiscount = $subtotal - $discount;
+        $servicePercent = $order->order_type === 'dine_in' ? (float) $settings['service_charge_percent'] : 0.0;
+        $service = round($afterDiscount * $servicePercent / 100, 2);
+        $taxPercent = (float) $settings['tax_percent'];
+        $tax = round(($afterDiscount + $service) * $taxPercent / 100, 2);
+        $deliveryFee = $order->order_type === 'delivery' ? (float) $settings['delivery_fee'] : 0.0;
+
+        $order->update([
+            'subtotal' => round($subtotal, 2),
+            'discount_amount' => round($discount, 2),
+            'service_charge_percent' => $servicePercent,
+            'service_charge_amount' => $service,
+            'tax_percent' => $taxPercent,
+            'tax_amount' => $tax,
+            'delivery_fee' => $deliveryFee,
+            'total' => round($afterDiscount + $service + $tax + $deliveryFee, 2),
+            'cost_total' => round($costTotal, 2),
+        ]);
+    }
+
+    protected function applyPayment(Order $order, array $settings, array $payment, int $userId): void
+    {
+        $method = collect($settings['payment_methods'])->firstWhere('key', $payment['method']);
+        $reference = trim((string) ($payment['reference'] ?? ''));
+        if ($method && !empty($method['requires_reference']) && $reference === '') {
+            throw new \RuntimeException('Please enter the transaction reference for ' . $method['label'] . '.');
+        }
+
+        $total = (float) $order->total;
+        $received = isset($payment['amount_received']) && $payment['amount_received'] !== null
+            ? (float) $payment['amount_received']
+            : $total;
+
+        if ($received + 0.001 < $total) {
+            throw new \RuntimeException('Amount received is less than the bill total.');
+        }
+
+        $order->update([
+            'status' => 'paid',
+            'paid_amount' => $total,
+            'change_amount' => round($received - $total, 2),
+            'payment_method' => $payment['method'],
+            'payment_reference' => $reference !== '' ? $reference : null,
+            'paid_by' => $userId,
+            'paid_at' => now(),
+        ]);
+    }
+
+    protected function audit(Request $request, Shop $shop, string $action, Order $order, ?array $before, array $extra = []): void
+    {
+        try {
+            AuditLog::create([
+                'shop_id' => $shop->id,
+                'user_id' => $request->user()->id,
+                'action' => $action,
+                'entity_type' => 'RestaurantOrder',
+                'entity_id' => $order->id,
+                'old_values' => $before,
+                'new_values' => array_merge($order->only(['status', 'total', 'token_label']), $extra),
+                'ip_address' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
+            ]);
+        } catch (\Throwable $e) {
+            // Never block the cashier because of an audit write; just log it.
+            Log::warning('Restaurant audit log failed: ' . $e->getMessage());
+        }
+    }
+}

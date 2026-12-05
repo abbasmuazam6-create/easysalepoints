@@ -337,6 +337,11 @@ Route::middleware('permission:dashboard.delete')->delete('/dashboard/demands/{id
     });
 
     // ============================================================
+    // RESTAURANT MODULE (only works for shops of type "restaurant")
+    // ============================================================
+    require __DIR__ . '/restaurant.php';
+
+    // ============================================================
     // ✅ ADMIN ROUTES (Super Admin only)
     // ============================================================
     Route::prefix('admin')->middleware(['admin'])->group(function () {
