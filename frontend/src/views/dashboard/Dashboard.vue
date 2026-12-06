@@ -219,6 +219,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { useDashboardStore } from '@/stores/dashboard';
 import { useToastStore } from '@/stores/toast';
+import { usePermissions } from '@/composables/usePermissions';
 
 // Components
 import DateRangeFilter from './components/DateRangeFilter.vue';
@@ -252,14 +253,15 @@ const editingDemand = ref<any>(null);
 const categories = ref<any[]>([]);
 
 // Computed
+// Account roles (super_admin / executive / regular) are on the user; shop roles
+// (shop_admin, manager, cashier, ...) are on the assignment to the selected shop.
+const { can } = usePermissions();
 const userRole = computed(() => {
   const roles = authStore.user?.roles || [];
   if (roles.includes('super_admin')) return 'super_admin';
   if (roles.includes('executive')) return 'executive';
-  if (roles.includes('shop_admin')) return 'shop_admin';
-  if (roles.includes('manager')) return 'manager';
-  if (roles.includes('cashier')) return 'cashier';
-  return 'viewer';
+  const assignment = authStore.user?.shop_assignments?.find((a: any) => a.shop_id === shopStore.currentShopId);
+  return assignment?.role?.slug || 'viewer';
 });
 
 const currentShopType = computed(() => shopStore.currentShopType || 'auto-parts');
@@ -291,21 +293,23 @@ const showShopSelector = computed(() => {
   return availableShops.value.length > 1;
 });
 
-const showRecordEntry = computed(() => isAdmin.value || isManager.value);
+const showRecordEntry = computed(() => isAdmin.value || isManager.value || can('sales.create'));
 const showAdminLink = computed(() => userRole.value === 'super_admin');
 
 // Section visibility
-const showSalesChart = computed(() => isAdmin.value || isManager.value);
-const showRevenueCategory = computed(() => isAdmin.value || isManager.value);
-const showTopProducts = computed(() => isAdmin.value || isManager.value);
+// Each section follows the permissions of the user's role (updates when the role changes)
+const canReports = computed(() => isAdmin.value || can('reports.view'));
+const showSalesChart = computed(() => canReports.value);
+const showRevenueCategory = computed(() => canReports.value);
+const showTopProducts = computed(() => canReports.value);
 const showShopComparison = computed(() => {
   return selectedShopIds.value.length > 1;
 });
-const showDailyCashflow = computed(() => isAdmin.value || isManager.value);
-const showRecentSales = computed(() => true);
-const showCustomerDemand = computed(() => isAdmin.value || isManager.value);
-const showLowStock = computed(() => isAdmin.value || isManager.value);
-const showBusinessInsights = computed(() => isAdmin.value || isManager.value);
+const showDailyCashflow = computed(() => canReports.value);
+const showRecentSales = computed(() => isAdmin.value || can('sales.view'));
+const showCustomerDemand = computed(() => isAdmin.value || can('customers.view'));
+const showLowStock = computed(() => isAdmin.value || can('products.view'));
+const showBusinessInsights = computed(() => canReports.value);
 
 // Store data
 const stats = computed(() => dashboardStore.stats);
