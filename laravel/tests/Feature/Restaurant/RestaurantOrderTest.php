@@ -245,4 +245,38 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(1, (float) $items[$karahi]->done_quantity); // finished before
         $this->assertEquals(2, (float) $items[$naan]->done_quantity);   // 2 of 4 finished, 2 new
     }
+
+    public function test_drawer_cash_subtracts_drawer_expenses_and_business_report_loads(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000, 400);
+
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 3]], 'payment' => ['method' => 'cash'],
+        ])->assertStatus(201);
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]], 'payment' => ['method' => 'easypaisa', 'reference' => 'TID1'],
+        ])->assertStatus(201);
+
+        DB::table('expenses')->insert([
+            'shop_id' => $shopId, 'user_id' => DB::table('users')->value('id'), 'name' => 'Sabzi', 'category' => 'Kitchen', 'amount' => 700,
+            'expense_date' => now()->toDateString(), 'payment_method' => 'drawer_cash', 'status' => 'paid',
+        ] + $this->ts());
+        DB::table('expenses')->insert([
+            'shop_id' => $shopId, 'user_id' => DB::table('users')->value('id'), 'name' => 'Rent', 'category' => 'Rent', 'amount' => 5000,
+            'expense_date' => now()->toDateString(), 'payment_method' => 'bank_transfer', 'status' => 'paid',
+        ] + $this->ts());
+
+        $d = $this->getJson('/api/restaurant/reports/drawer')->assertOk();
+        $this->assertEquals(3000, (float) $d->json('data.cash_sales'));
+        $this->assertEquals(700, (float) $d->json('data.drawer_expenses'));
+        $this->assertEquals(2300, (float) $d->json('data.expected_in_drawer'));
+
+        $b = $this->getJson('/api/restaurant/reports/business')->assertOk();
+        $this->assertEquals(4000, (float) $b->json('data.summary.totals.sales'));
+        $this->assertEquals(2300, (float) $b->json('data.drawer.expected_in_drawer'));
+        // 4000 sales - 1600 food cost - 5700 expenses
+        $this->assertEquals(-3300, (float) $b->json('data.summary.totals.net_profit'));
+    }
 }

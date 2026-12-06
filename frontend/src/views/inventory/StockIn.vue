@@ -73,7 +73,7 @@
           <div class="mp-field"><label class="mp-label">Amount</label><input v-model.number="payAmount" type="number" min="1" class="mp-input" /></div>
           <div class="mp-field">
             <label class="mp-label">Method</label>
-            <select v-model="payMethod" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+            <select v-model="payMethod" class="mp-select"><option value="cash">Cash</option><option value="drawer_cash">Drawer cash (from till)</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
           </div>
         </div>
       </template>
@@ -123,7 +123,7 @@
         </div>
         <div class="mp-field">
           <label class="mp-label">Method</label>
-          <select v-model="form.payment_method" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+          <select v-model="form.payment_method" class="mp-select"><option value="cash">Cash</option><option value="drawer_cash">Drawer cash (from till)</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
         </div>
         <div class="mp-field mp-span-3"><label class="mp-label">Note</label><input v-model="form.notes" class="mp-input" /></div>
       </div>

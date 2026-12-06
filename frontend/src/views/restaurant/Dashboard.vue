@@ -161,7 +161,7 @@ import SimpleChart from '@/components/charts/SimpleChart.vue';
 import RestaurantPOS from '@/views/restaurant/POS.vue';
 import RestaurantOrders from '@/views/restaurant/Orders.vue';
 import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
-import RestaurantReports from '@/views/restaurant/Reports.vue';
+import RestaurantBusinessReport from '@/views/restaurant/BusinessReport.vue';
 import InventoryStockIn from '@/views/inventory/StockIn.vue';
 
 const { showToast } = useToastStore();
@@ -240,7 +240,7 @@ const quickActions = computed(() => {
   ];
   if (d.value?.can_see_money) {
     list.push({ id: 'inv-stock-in', label: 'Stock-in', tabLabel: 'Stock-In', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: InventoryStockIn });
-    list.push({ id: 'rest-reports', label: 'Reports', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: RestaurantReports });
+    list.push({ id: 'rest-business', label: 'Business report', tabLabel: 'Business Report', icon: 'fa-solid fa-briefcase', path: '/dashboard/restaurant/business-report', component: RestaurantBusinessReport });
   }
   return list;
 });

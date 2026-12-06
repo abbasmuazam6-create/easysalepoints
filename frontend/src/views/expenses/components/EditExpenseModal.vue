@@ -59,6 +59,7 @@
           >
             <option value="">Select Payment Method</option>
             <option value="cash">Cash</option>
+                  <option value="drawer_cash">Drawer cash (from till)</option>
             <option value="card">Card</option>
             <option value="bank_transfer">Bank Transfer</option>
             <option value="mobile">Mobile</option>

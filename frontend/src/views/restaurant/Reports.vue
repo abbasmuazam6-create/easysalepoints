@@ -11,19 +11,19 @@
       <div class="mp-tabs">
         <button v-for="t in tabs" :key="t.key" class="mp-tab" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
       </div>
-      <button class="mp-btn mp-btn-ghost" @click="printPage"><font-awesome-icon icon="fa-solid fa-print" /> Print</button>
+      <button class="mp-btn mp-btn-primary" :disabled="!r" @click="printPage"><font-awesome-icon icon="fa-solid fa-file-pdf" /> Print / PDF</button>
     </div>
 
     <div v-if="loading" class="mp-empty">Loading…</div>
 
-    <template v-else-if="r">
+    <div v-else-if="r" ref="reportEl">
       <!-- ============ SUMMARY ============ -->
       <template v-if="tab === 'summary'">
         <div class="mp-stats">
           <div class="mp-stat mp-stat-green"><div class="mp-stat-label">Sales</div><div class="mp-stat-value">{{ fmt(t.sales) }}</div><div class="mp-stat-sub">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</div></div>
           <div class="mp-stat mp-stat-amber"><div class="mp-stat-label">Costs</div><div class="mp-stat-value">{{ fmt(costs) }}</div><div class="mp-stat-sub">Food, expenses &amp; wastage</div></div>
           <div class="mp-stat" :class="t.net_profit >= 0 ? 'mp-stat-green' : 'mp-stat-red'"><div class="mp-stat-label">Profit</div><div class="mp-stat-value">{{ fmt(t.net_profit) }}</div><div class="mp-stat-sub">{{ margin }}% of sales</div></div>
-          <div class="mp-stat"><div class="mp-stat-label">Cash in drawer (expected)</div><div class="mp-stat-value">{{ fmt(cashExpected) }}</div><div class="mp-stat-sub">Cash payments only</div></div>
+          <div class="mp-stat"><div class="mp-stat-label">Cash in drawer (expected)</div><div class="mp-stat-value">{{ fmt(cashExpected) }}</div><div class="mp-stat-sub">after drawer expenses</div></div>
         </div>
 
         <div class="mp-grid-2">
@@ -78,7 +78,12 @@
         </div>
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Day-end cash check</div>
-          <div class="mp-line"><span>Cash expected</span><b>{{ fmt(cashExpected) }}</b></div>
+          <div class="mp-line"><span>Cash bills</span><span>{{ fmt(r.drawer?.cash_sales || 0) }}</span></div>
+          <div class="mp-line"><span>+ Udhaar collected in cash</span><span>{{ fmt(r.drawer?.udhaar_collected_cash || 0) }}</span></div>
+          <div class="mp-line" style="color: #b91c1c"><span>− Expenses paid from drawer</span><span>{{ fmt(r.drawer?.drawer_expenses || 0) }}</span></div>
+          <div v-for="(e, i) in r.drawer?.drawer_expense_list || []" :key="i" class="mp-line" style="padding-left: 14px; font-size: 11px; color: #6b7280"><span>{{ e.name }}</span><span>{{ fmt(e.amount) }}</span></div>
+          <div v-if="r.drawer?.supplier_paid_from_drawer" class="mp-line" style="color: #b91c1c"><span>− Suppliers paid from drawer</span><span>{{ fmt(r.drawer.supplier_paid_from_drawer) }}</span></div>
+          <div class="mp-line" style="font-weight: 800"><span>= Cash expected in drawer</span><b>{{ fmt(cashExpected) }}</b></div>
           <div class="mp-field" style="margin: 8px 0"><label class="mp-label">Cash counted in drawer</label><input v-model.number="cashCounted" type="number" class="mp-input" /></div>
           <div v-if="cashCounted !== null && (cashCounted as any) !== ''" class="mp-line" style="font-weight: 800" :style="{ color: cashDiff === 0 ? '#047857' : '#dc2626' }">
             <span>{{ cashDiff === 0 ? 'Balanced ✓' : cashDiff > 0 ? 'Extra cash' : 'Cash short' }}</span><span>{{ fmt(Math.abs(cashDiff)) }}</span>
@@ -102,7 +107,7 @@
           <div v-if="!r.expenses_by_category.length" class="mp-muted">No expenses entered for this period.</div>
         </div>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -115,6 +120,8 @@ import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from 
 import { useRestaurant } from '@/composables/useRestaurant';
 import { todayIso } from '@/api/staff';
 import { useToastStore } from '@/stores/toast';
+import { useAuthStore } from '@/stores/auth';
+import { printReport, periodLabel } from '@/utils/printReport';
 
 const { showToast } = useToastStore();
 const { settings, loadSettings } = useRestaurant();
@@ -156,7 +163,7 @@ const dayShort = (s: string) => new Date(String(s).substring(0, 10) + 'T00:00:00
 const t = computed(() => r.value?.totals || {});
 const costs = computed(() => Number(t.value.food_cost || 0) + Number(t.value.expenses || 0) + Number(t.value.wastage || 0));
 const margin = computed(() => (Number(t.value.sales) > 0 ? Math.round((Number(t.value.net_profit) / Number(t.value.sales)) * 100) : 0));
-const cashExpected = computed(() => Number(r.value?.by_payment_method?.find((p: any) => p.payment_method === 'cash')?.amount || 0));
+const cashExpected = computed(() => Number(r.value?.drawer?.expected_in_drawer ?? 0));
 const cashDiff = computed(() => Math.round(((Number(cashCounted.value) || 0) - cashExpected.value) * 100) / 100);
 const itemRows = computed(() => {
   const list = (r.value?.top_items || []).map((i: any, idx: number) => ({
@@ -188,8 +195,12 @@ async function load() {
   }
 }
 
+const reportEl = ref<HTMLElement | null>(null);
+const { shop } = useRestaurant();
+const authStore = useAuthStore();
 function printPage() {
-  window.print();
+  const titles: Record<string, string> = { summary: 'Sales & Profit Summary', items: 'Item-wise Sales Report', cash: 'Cash, Payments & Staff Report' };
+  printReport({ element: reportEl.value, title: titles[tab.value] || 'Report', period: periodLabel(from.value, to.value), shop: shop.value as any, printedBy: authStore.user?.name });
 }
 
 onMounted(async () => {

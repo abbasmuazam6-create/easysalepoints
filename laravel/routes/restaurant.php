@@ -58,4 +58,6 @@ Route::prefix('restaurant')->group(function () {
 
     // Reports
     Route::middleware('permission:restaurant-reports.view')->get('/reports/summary', [RestaurantReportController::class, 'summary']);
+    Route::middleware('permission:restaurant-reports.view')->get('/reports/business', [RestaurantReportController::class, 'business']);
+    Route::middleware('permission:restaurant-reports.view')->get('/reports/drawer', [RestaurantReportController::class, 'drawerCash']);
 });

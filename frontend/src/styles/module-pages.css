@@ -8,9 +8,10 @@
    inventory). Every class is prefixed "mp-" so nothing else in
    the app is affected. Colours follow the app (emerald accent).
    ============================================================ */
-.mp-page { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; overflow: hidden; }
+/* Fixed page height (screen minus header, tab bar and padding) so lists never collapse to zero height */
+.mp-page { display: flex; flex-direction: column; gap: 8px; height: calc(100vh - 100px); min-height: 420px; overflow: hidden; }
 .mp-page.mp-scroll { overflow-y: auto; }
-.mp-grow { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.mp-grow { flex: 1; min-height: 260px; display: flex; flex-direction: column; overflow: hidden; }
 /* Lists: the table scrolls inside the page; header on top, totals stuck to the bottom, aligned to columns */
 .mp-grow > .mp-list, .mp-grow .data-table-wrapper { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mp-grow .table-container { flex: 1; min-height: 0; max-height: none !important; }
@@ -78,3 +79,26 @@
 .mp-line { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid #f3f4f6; font-size: 13px; }
 .mp-line:last-child { border-bottom: none; }
 .mp-hint { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; padding: 8px 12px; font-size: 12px; }
+
+/* ---- Report sections (also used when printing with the letterhead) ---- */
+.rp-section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+.rp-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: #065f46; margin-bottom: 8px; }
+.rp-no { width: 22px; height: 22px; border-radius: 6px; background: #059669; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.rp-note { font-size: 11px; color: #6b7280; margin: -4px 0 8px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rp-table th { background: #f3f4f6; color: #374151; text-align: left; font-weight: 700; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+.rp-table td { padding: 5px 8px; border-bottom: 1px solid #f3f4f6; }
+.rp-table td.r, .rp-table th.r { text-align: right; }
+.rp-table tfoot td { font-weight: 800; background: #ecfdf5; border-top: 2px solid #a7f3d0; }
+.rp-table tr.minus td { color: #b91c1c; }
+.rp-table tr.result td { font-weight: 800; font-size: 13px; background: #f0fdf4; }
+.rp-table tr.result.loss td { background: #fef2f2; color: #b91c1c; }
+.rp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+@media (max-width: 900px) { .rp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rp-kpi { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; background: #fff; }
+.rp-kpi-l { font-size: 10.5px; color: #6b7280; }
+.rp-kpi-v { font-size: 18px; font-weight: 800; color: #111827; }
+.rp-kpi-s { font-size: 10px; color: #9ca3af; }
+.rp-good { color: #047857 !important; }
+.rp-bad { color: #b91c1c !important; }

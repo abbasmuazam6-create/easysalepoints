@@ -153,6 +153,7 @@ import RestaurantOrders from '@/views/restaurant/Orders.vue';
 import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
 import RestaurantMenu from '@/views/restaurant/Menu.vue';
 import RestaurantReports from '@/views/restaurant/Reports.vue';
+import RestaurantBusinessReport from '@/views/restaurant/BusinessReport.vue';
 import RestaurantSettings from '@/views/restaurant/Settings.vue';
 import StaffList from '@/views/staff/StaffList.vue';
 import StaffAttendance from '@/views/staff/Attendance.vue';
@@ -436,7 +437,15 @@ const RESTAURANT_MENU_ITEMS = [
       { id: 'staff-salaries', label: 'Salaries & Advances', tabLabel: 'Salaries', icon: 'fa-solid fa-money-check-dollar', path: '/dashboard/staff/salaries', component: markRaw(StaffSalaries) },
     ],
   },
-  { id: 'rest-reports', label: 'Reports', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
+  {
+    id: 'rest-reports-group',
+    label: 'Reports',
+    icon: 'fa-solid fa-chart-simple',
+    children: [
+      { id: 'rest-business', label: 'Business Report (A–Z)', tabLabel: 'Business Report', icon: 'fa-solid fa-briefcase', path: '/dashboard/restaurant/business-report', component: markRaw(RestaurantBusinessReport) },
+      { id: 'rest-reports', label: 'Daily Reports', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
+    ],
+  },
   {
     id: 'settings',
     label: 'Settings',
@@ -575,6 +584,7 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'rest-kitchen': 'restaurant-kitchen.view',
         'rest-menu': 'restaurant-menu.view',
         'rest-reports': 'restaurant-reports.view',
+        'rest-business': 'restaurant-reports.view',
         'rest-settings': 'restaurant-settings.view',
         'staff-list': 'staff.view',
         'staff-attendance': 'staff-attendance.view',

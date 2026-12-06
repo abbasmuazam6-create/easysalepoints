@@ -19,7 +19,12 @@ class RestaurantReportController extends RestaurantBaseController
         if (!$shop) return $this->notRestaurant();
 
         $from = $request->input('from', now()->toDateString());
-        $to = $request->input('to', $from);
+        return $this->ok($this->summaryData($shop, $from, $request->input('to', $from)));
+    }
+
+    /** All summary figures for a period (used by the Reports page and the Business report). */
+    protected function summaryData(\App\Models\Shop $shop, string $from, string $to): array
+    {
 
         // Column names are table-qualified because one query below joins users.
         $base = fn () => Order::where('restaurant_orders.shop_id', $shop->id)
@@ -85,7 +90,7 @@ class RestaurantReportController extends RestaurantBaseController
         $grossProfit = $netRevenue - $foodCost;
         $netProfit = $grossProfit - $expensesTotal - $wastage;
 
-        return $this->ok([
+        return [
             'from' => $from,
             'to' => $to,
             'totals' => [
@@ -110,9 +115,10 @@ class RestaurantReportController extends RestaurantBaseController
             'top_items' => $topItems,
             'by_day' => $byDay,
             'expenses_by_category' => $expensesByCategory,
+            'drawer' => $this->drawer($shop->id, $from, $to),
             'cancelled' => ['orders' => (int) $cancelled->orders, 'amount' => (float) $cancelled->amount],
             'open' => ['orders' => (int) $open->orders, 'amount' => (float) $open->amount],
-        ]);
+        ];
     }
 
     /**
@@ -237,5 +243,183 @@ class RestaurantReportController extends RestaurantBaseController
         $data['staff'] = $staff;
 
         return $this->ok($data);
+    }
+
+    // =====================================================================
+    // DRAWER CASH: what should be in the till for a period
+    //   + cash bills + udhaar collected in cash
+    //   - expenses / salaries / advances paid "from drawer" - supplier bills paid "from drawer"
+    // =====================================================================
+    protected function drawer(int $shopId, string $from, string $to): array
+    {
+        $cashSales = (float) Order::where('shop_id', $shopId)->where('status', 'paid')->where('payment_method', 'cash')
+            ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->sum('total');
+
+        $saleIds = Order::where('shop_id', $shopId)->whereNotNull('sale_id')->pluck('sale_id');
+        $udhaarCash = $saleIds->isEmpty() ? 0.0 : (float) DB::table('payments')->where('shop_id', $shopId)
+            ->where('payable_type', \App\Models\Sale::class)->whereIn('payable_id', $saleIds)
+            ->whereIn('payment_method', ['cash', 'drawer_cash'])
+            ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)->sum('amount');
+
+        $drawerExpenses = Expense::where('shop_id', $shopId)->where('status', '!=', 'cancelled')->where('payment_method', 'drawer_cash')
+            ->whereDate('expense_date', '>=', $from)->whereDate('expense_date', '<=', $to)
+            ->select('name', 'category', 'amount', 'expense_date')->orderBy('expense_date')->get();
+
+        $supplierFromDrawer = (float) DB::table('payments')->where('shop_id', $shopId)
+            ->where('payable_type', \App\Models\Purchase::class)->where('payment_method', 'drawer_cash')
+            ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)->sum('amount');
+
+        $out = round((float) $drawerExpenses->sum('amount') + $supplierFromDrawer, 2);
+
+        return [
+            'cash_sales' => round($cashSales, 2),
+            'udhaar_collected_cash' => round($udhaarCash, 2),
+            'cash_in' => round($cashSales + $udhaarCash, 2),
+            'drawer_expenses' => round((float) $drawerExpenses->sum('amount'), 2),
+            'drawer_expense_list' => $drawerExpenses,
+            'supplier_paid_from_drawer' => round($supplierFromDrawer, 2),
+            'cash_out' => $out,
+            'expected_in_drawer' => round($cashSales + $udhaarCash - $out, 2),
+        ];
+    }
+
+    public function drawerCash(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+        $from = $request->input('from', now()->toDateString());
+        return $this->ok($this->drawer($shop->id, $from, $request->input('to', $from)));
+    }
+
+    // =====================================================================
+    // BUSINESS REPORT (A to Z) - one screen for the owner
+    // =====================================================================
+    public function business(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $from = $request->input('from', now()->startOfMonth()->toDateString());
+        $to = $request->input('to', now()->toDateString());
+        $summary = $this->summaryData($shop, $from, $to);
+        $sid = $shop->id;
+
+        // ---- Items: all menu items with their sales (incl. items that did not sell)
+        $sold = collect($summary['top_items'])->keyBy('name');
+        $notSold = \App\Models\Restaurant\MenuItem::where('shop_id', $sid)->where('is_available', true)
+            ->whereNotIn('name', $sold->keys())->orderBy('name')->pluck('name');
+
+        // ---- Hours (busiest time of day)
+        $byHour = Order::where('shop_id', $sid)->where('status', 'paid')
+            ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)
+            ->selectRaw('HOUR(created_at) h, COUNT(*) orders, SUM(total) sales')->groupBy(DB::raw('HOUR(created_at)'))->orderBy('h')->get();
+
+        // ---- Udhaar (customer khata from restaurant bills)
+        $creditOrders = Order::where('shop_id', $sid)->whereNotNull('sale_id');
+        $udhaarGiven = (float) (clone $creditOrders)->where('status', 'paid')
+            ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->sum('total');
+        $saleIds = (clone $creditOrders)->pluck('sale_id');
+        $udhaarCollected = $saleIds->isEmpty() ? 0.0 : (float) DB::table('payments')->where('shop_id', $sid)
+            ->where('payable_type', \App\Models\Sale::class)->whereIn('payable_id', $saleIds)
+            ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)->sum('amount');
+        $udhaarOutstanding = $saleIds->isEmpty() ? 0.0 : (float) DB::table('sales')->whereIn('id', $saleIds)->whereNull('deleted_at')->sum('balance');
+        $topDebtors = $saleIds->isEmpty() ? collect() : DB::table('sales as s')->join('customers as c', 'c.id', '=', 's.customer_id')
+            ->whereIn('s.id', $saleIds)->whereNull('s.deleted_at')->where('s.balance', '>', 0)
+            ->select('c.name', 'c.phone', DB::raw('SUM(s.balance) as due'), DB::raw('COUNT(*) as bills'))
+            ->groupBy('c.id', 'c.name', 'c.phone')->orderByDesc('due')->limit(10)->get();
+
+        // ---- Purchases (stock-in bills) and supplier dues
+        $hasInv = \Illuminate\Support\Facades\Schema::hasTable('inventory_movements');
+        $purchases = ['bills' => 0, 'total' => 0, 'paid' => 0, 'due' => 0, 'supplier_dues' => 0, 'by_supplier' => []];
+        $inventory = ['stock_value' => 0, 'items' => 0, 'low' => [], 'used_value' => 0, 'wastage' => 0, 'wastage_by_reason' => []];
+        if ($hasInv) {
+            $pIds = DB::table('inventory_movements')->where('shop_id', $sid)->where('type', 'stock_in')->whereNotNull('purchase_id')->distinct()->pluck('purchase_id');
+            $pq = DB::table('purchases')->whereIn('id', $pIds)->whereNull('deleted_at')
+                ->whereDate('purchase_date', '>=', $from)->whereDate('purchase_date', '<=', $to);
+            $purchases = [
+                'bills' => (clone $pq)->count(),
+                'total' => round((float) (clone $pq)->sum('total'), 2),
+                'paid' => round((float) (clone $pq)->sum('paid'), 2),
+                'due' => round((float) (clone $pq)->sum('balance'), 2),
+                'supplier_dues' => round((float) DB::table('suppliers')->where('shop_id', $sid)
+                    ->when(\Illuminate\Support\Facades\Schema::hasColumn('suppliers', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->sum('balance'), 2),
+                'by_supplier' => (clone $pq)->leftJoin('suppliers as su', 'su.id', '=', 'purchases.supplier_id')
+                    ->select(DB::raw("COALESCE(su.name, 'Cash purchase') as supplier"), DB::raw('COUNT(*) as bills'), DB::raw('SUM(purchases.total) as total'), DB::raw('SUM(purchases.balance) as due'))
+                    ->groupBy('su.name')->orderByDesc('total')->get(),
+            ];
+
+            $items = \App\Services\Inventory\InventoryService::items($sid)->where('is_active', true)->get();
+            $mv = DB::table('inventory_movements')->where('shop_id', $sid)->whereBetween('date', [$from, $to]);
+            $inventory = [
+                'stock_value' => round($items->sum(fn ($p) => max(0, (float) $p->stock_quantity) * (float) $p->purchase_price), 2),
+                'items' => $items->count(),
+                'low' => $items->filter(fn ($p) => ($m = (float) (($p->metadata ?? [])['min_stock'] ?? 0)) > 0 && (float) $p->stock_quantity <= $m)
+                    ->map(fn ($p) => ['name' => $p->name, 'stock' => (float) $p->stock_quantity, 'unit' => $p->unit, 'min' => (float) (($p->metadata ?? [])['min_stock'] ?? 0)])->values(),
+                'used_value' => round((float) (clone $mv)->whereIn('type', ['recipe', 'usage'])->selectRaw('COALESCE(SUM(-quantity*unit_cost),0) v')->value('v'), 2),
+                'wastage' => round((float) (clone $mv)->where('type', 'wastage')->selectRaw('COALESCE(SUM(-quantity*unit_cost),0) v')->value('v'), 2),
+                'wastage_by_reason' => (clone $mv)->where('type', 'wastage')->select(DB::raw("COALESCE(reason,'Other') as reason"), DB::raw('SUM(-quantity*unit_cost) as value'))->groupBy('reason')->get(),
+            ];
+        }
+
+        // ---- Staff: attendance in the period, salaries and advances paid
+        $staff = null;
+        if (\Illuminate\Support\Facades\Schema::hasTable('staff_members')) {
+            $members = DB::table('staff_members as m')->leftJoin('staff_types as t', 't.id', '=', 'm.staff_type_id')
+                ->where('m.shop_id', $sid)->where('m.is_active', true)->whereNull('m.deleted_at')
+                ->orderBy('m.name')->get(['m.id', 'm.name', 'm.monthly_salary', 't.name as type']);
+            $att = DB::table('staff_attendance')->where('shop_id', $sid)->whereBetween('date', [$from, $to])
+                ->select('staff_member_id', 'status', DB::raw('COUNT(*) as n'))->groupBy('staff_member_id', 'status')->get()->groupBy('staff_member_id');
+            $paidSalary = DB::table('staff_salary_payments as p')->join('staff_payslips as s', 's.id', '=', 'p.payslip_id')
+                ->where('p.shop_id', $sid)->whereBetween('p.paid_on', [$from, $to])
+                ->select('s.staff_member_id', DB::raw('SUM(p.amount) as paid'))->groupBy('s.staff_member_id')->pluck('paid', 'staff_member_id');
+            $advances = DB::table('staff_advances')->where('shop_id', $sid)->whereBetween('date', [$from, $to])
+                ->select('staff_member_id', DB::raw('SUM(amount) as amt'))->groupBy('staff_member_id')->pluck('amt', 'staff_member_id');
+            $days = (int) floor(\Carbon\Carbon::parse($from)->diffInDays(\Carbon\Carbon::parse(min($to, now()->toDateString())))) + 1;
+
+            $rows = $members->map(function ($m) use ($att, $paidSalary, $advances, $days) {
+                $a = collect($att->get($m->id, []))->pluck('n', 'status');
+                $marked = (int) $a->sum();
+                return [
+                    'name' => $m->name, 'type' => $m->type,
+                    'present' => (int) ($a['present'] ?? 0), 'absent' => (int) ($a['absent'] ?? 0),
+                    'half_day' => (int) ($a['half_day'] ?? 0), 'leave' => (int) ($a['leave'] ?? 0), 'off' => (int) ($a['off'] ?? 0),
+                    'not_marked' => max(0, $days - $marked),
+                    'salary' => (float) $m->monthly_salary,
+                    'salary_paid' => (float) ($paidSalary[$m->id] ?? 0),
+                    'advances' => (float) ($advances[$m->id] ?? 0),
+                ];
+            });
+            $staff = [
+                'days' => max(0, $days),
+                'active' => $members->count(),
+                'monthly_payroll' => round((float) $members->sum('monthly_salary'), 2),
+                'salary_paid' => round((float) $rows->sum('salary_paid'), 2),
+                'advances' => round((float) $rows->sum('advances'), 2),
+                'salary_due' => round((float) DB::table('staff_payslips')->where('shop_id', $sid)->whereIn('status', ['draft', 'partial'])->selectRaw('COALESCE(SUM(net_salary - paid_amount),0) v')->value('v'), 2),
+                'rows' => $rows,
+            ];
+        }
+
+        return $this->ok([
+            'from' => $from,
+            'to' => $to,
+            'generated_at' => now()->toIso8601String(),
+            'generated_by' => $request->user()->name,
+            'shop' => [
+                'name' => $shop->name, 'address' => $shop->address, 'phone' => $shop->phone,
+                'logo_url' => $shop->logo ? \Illuminate\Support\Facades\Storage::disk('public')->url($shop->logo) : null,
+            ],
+            'summary' => $summary,
+            'by_hour' => $byHour,
+            'items_not_sold' => $notSold,
+            'drawer' => $this->drawer($sid, $from, $to),
+            'udhaar' => [
+                'given' => round($udhaarGiven, 2), 'collected' => round($udhaarCollected, 2),
+                'outstanding' => round($udhaarOutstanding, 2), 'top_debtors' => $topDebtors,
+            ],
+            'purchases' => $purchases,
+            'inventory' => $inventory,
+            'staff' => $staff,
+        ]);
     }
 }

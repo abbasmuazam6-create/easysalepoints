@@ -22,9 +22,10 @@
         @generate="generate"
         @pay-selected="paySelected"
         @print-selected="selectedRows.forEach(printSlip)"
+        @print-sheet="printSheet"
       />
       <div v-if="notGenerated > 0 && slips.length" class="mp-hint">{{ notGenerated }} active staff member(s) have no slip for {{ monthLabel(period) }} yet. Click “Generate” to add them (existing slips are not changed).</div>
-      <div class="mp-grow">
+      <div ref="sheetEl" class="mp-grow">
         <ListTable
           :data="pageRows"
           :columns="slipColumns"
@@ -124,7 +125,7 @@
         <div class="mp-field" style="margin-bottom: 8px"><label class="mp-label">Amount</label><input v-model.number="pay.amount" type="number" min="1" class="mp-input" /></div>
         <div class="mp-field" style="margin-bottom: 8px">
           <label class="mp-label">Method</label>
-          <select v-model="pay.payment_method" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank transfer</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+          <select v-model="pay.payment_method" class="mp-select"><option value="cash">Cash</option><option value="drawer_cash">Drawer cash (from till)</option><option value="bank">Bank transfer</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
         </div>
         <div class="mp-field"><label class="mp-label">Reference (optional)</label><input v-model="pay.reference" class="mp-input" /></div>
       </template>
@@ -150,6 +151,10 @@
       <div class="mp-grid-2">
         <div class="mp-field"><label class="mp-label">Amount</label><input v-model.number="adv.amount" type="number" min="1" class="mp-input" /></div>
         <div class="mp-field"><label class="mp-label">Date</label><input v-model="adv.date" type="date" :max="todayIso()" class="mp-input" /></div>
+        <div class="mp-field mp-span-2">
+          <label class="mp-label">Paid from</label>
+          <select v-model="adv.payment_method" class="mp-select"><option value="cash">Cash</option><option value="drawer_cash">Drawer cash (from till)</option><option value="bank">Bank transfer</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+        </div>
         <div class="mp-field mp-span-2"><label class="mp-label">Note</label><input v-model="adv.notes" class="mp-input" /></div>
       </div>
       <template #footer><button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || !adv.staff_member_id || !adv.amount" @click="saveAdvance">Save advance</button></template>
@@ -167,6 +172,8 @@ import { staffApi, monthIso, monthLabel, todayIso, type Payslip, type StaffSetti
 import { money as fmtMoney, apiError } from '@/api/restaurant';
 import { useClientTable } from '@/composables/useClientTable';
 import { useShopStore } from '@/stores/shop';
+import { useAuthStore } from '@/stores/auth';
+import { printReport } from '@/utils/printReport';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
@@ -180,7 +187,8 @@ const tabs = [
 const payrollActions = [
   { key: 'add', label: 'Generate salaries', event: 'generate' },
   { key: 'pay', label: 'Pay selected', event: 'pay-selected', requiresSelection: true },
-  { key: 'edit', label: 'Print selected', event: 'print-selected', requiresSelection: true },
+  { key: 'edit', label: 'Print slips', event: 'print-selected', requiresSelection: true },
+  { key: 'export', label: 'Salary sheet (PDF)', event: 'print-sheet' },
 ];
 const slipColumns = [
   { key: 'name', label: 'Staff' },
@@ -215,9 +223,15 @@ const pay = ref({ amount: 0, payment_method: 'cash', reference: '' });
 const editFor = ref<Payslip | null>(null);
 const edit = ref({ bonus: 0, other_deduction: 0, notes: '' });
 const showAdvance = ref(false);
-const adv = ref({ staff_member_id: null as number | null, amount: 0, date: todayIso(), notes: '' });
+const adv = ref({ staff_member_id: null as number | null, amount: 0, date: todayIso(), notes: '', payment_method: 'cash' });
 
 const money = (v: any) => fmtMoney(v);
+const sheetEl = ref<HTMLElement | null>(null);
+const authStore = useAuthStore();
+function printSheet() {
+  const shop: any = (shopStore as any).currentShop || {};
+  printReport({ element: sheetEl.value, title: 'Salary Sheet', period: monthLabel(period.value), shop: { name: shop.name, address: shop.address, phone: shop.phone, logo_url: shop.logo_url || shop.logo }, printedBy: authStore.user?.name });
+}
 const n = (v: any) => Number(v || 0);
 const remaining = (s: Payslip) => Math.round((n(s.net_salary) - n(s.paid_amount)) * 100) / 100;
 const editable = (s: Payslip) => s.status === 'draft' && n(s.paid_amount) === 0;
@@ -328,10 +342,10 @@ async function loadAdvances() {
 async function saveAdvance() {
   busy.value = true;
   try {
-    await staffApi.createAdvance({ staff_member_id: adv.value.staff_member_id as number, amount: adv.value.amount, date: adv.value.date, notes: adv.value.notes || null });
+    await staffApi.createAdvance({ staff_member_id: adv.value.staff_member_id as number, amount: adv.value.amount, date: adv.value.date, notes: adv.value.notes || null, payment_method: adv.value.payment_method });
     showToast('Advance recorded', 'success');
     showAdvance.value = false;
-    adv.value = { staff_member_id: null, amount: 0, date: todayIso(), notes: '' };
+    adv.value = { staff_member_id: null, amount: 0, date: todayIso(), notes: '', payment_method: 'cash' };
     loadAdvances();
   } catch (e) {
     showToast(apiError(e), 'error');
