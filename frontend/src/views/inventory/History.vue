@@ -17,7 +17,13 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable :data="pageRows" :columns="columns" :loading="loading" :show-total="false" empty-message="No stock movements in this period">
+      <ListTable :data="pageRows" :columns="columns" :loading="loading" :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="shown.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage" empty-message="No stock movements in this period">
         <template #col-date="{ item }">{{ String(item.date).substring(0, 10) }}</template>
         <template #col-item="{ item }"><b>{{ item.item }}</b></template>
         <template #col-type="{ item }">
@@ -38,29 +44,15 @@
         </template>
         <template #col-user="{ item }"><span class="mp-muted">{{ item.user || '' }}</span></template>
         <template #actions><span></span></template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="[{ key: 'in', label: 'In' }, { key: 'out', label: 'Out' }]"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="shown.length"
-      :formatters="{ in: (v: any) => 'Value in ' + money(v), out: (v: any) => 'Value out ' + money(v) }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import { inventoryApi, MOVEMENT_LABELS, qtyFmt } from '@/api/inventory';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
 import { todayIso } from '@/api/staff';
@@ -101,6 +93,7 @@ const shown = computed(() => {
   return rows.value.filter((r) => !s || (r.item || '').toLowerCase().includes(s));
 });
 const { perPage, page, totalPages, pageRows, setPerPage, goToPage, sum } = useClientTable(shown, 100);
+const listTotals = computed(() => ({ value: `In ${money(totals.value.in)} · Out ${money(totals.value.out)}` }));
 const totals = computed(() => ({
   in: sum((r: any) => (Number(r.quantity) > 0 ? Number(r.value) : 0), shown.value),
   out: sum((r: any) => (Number(r.quantity) < 0 ? Number(r.value) : 0), shown.value),

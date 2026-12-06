@@ -27,13 +27,19 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable
+      <ListTable
         :data="pageRows"
         :columns="columns"
         :selectable="true"
         :selected-ids="selectedIds"
         :loading="loading"
-        :show-total="false"
+        :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="filtered.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage"
         empty-message="No orders"
         @update:selected-ids="selectedIds = $event"
       >
@@ -68,21 +74,8 @@
           <button v-if="item.status === 'open'" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
           <button v-if="item.status !== 'cancelled'" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
         </template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="totalColumns"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="filtered.length"
-      :formatters="{ total: (v: any) => 'Bills ' + fmt(v), paid: (v: any) => 'Paid ' + fmt(v), open: (v: any) => 'Unpaid ' + fmt(v) }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
 
     <!-- View -->
     <AppModal :model-value="!!viewing" :title="viewing ? `Token #${viewing.token_label} · ${viewing.order_no}` : ''" size="md" @update:model-value="viewing = null">
@@ -149,8 +142,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
@@ -224,6 +216,11 @@ const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelec
 const counts = computed<Record<string, number>>(() => ({
   '': orders.value.length,
   open: orders.value.filter((o) => o.status === 'open').length,
+}));
+const listTotals = computed(() => ({
+  total: fmt(totals.value.total),
+  payment_method: 'Paid ' + fmt(totals.value.paid),
+  status: 'Unpaid ' + fmt(totals.value.open),
 }));
 const totals = computed(() => {
   const live = filtered.value.filter((o) => o.status !== 'cancelled');

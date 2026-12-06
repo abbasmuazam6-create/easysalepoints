@@ -216,4 +216,33 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertSame(['T3'], $d->json('data.running.tables_busy'));
         $this->assertCount(7, $d->json('data.last7'));
     }
+
+    public function test_items_added_after_ready_go_back_to_kitchen_with_finished_items_marked(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $karahi = $this->makeMenuItem($shopId, 1300);
+        $naan = $this->makeMenuItem($shopId, 50);
+
+        $id = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in', 'table_label' => 'T1',
+            'items' => [['menu_item_id' => $karahi, 'quantity' => 1], ['menu_item_id' => $naan, 'quantity' => 2]],
+        ])->assertStatus(201)->json('data.id');
+
+        $this->postJson("/api/restaurant/orders/{$id}/kitchen-status", ['kitchen_status' => 'ready'])->assertOk();
+        $this->getJson('/api/restaurant/kitchen/ready-feed?since=' . urlencode(now()->subMinute()->toIso8601String()))
+            ->assertOk()->assertJsonPath('data.ready.0.id', $id);
+
+        // Cashier adds 2 more naan to the same bill
+        $this->putJson("/api/restaurant/orders/{$id}", [
+            'order_type' => 'dine_in', 'table_label' => 'T1',
+            'items' => [['menu_item_id' => $karahi, 'quantity' => 1], ['menu_item_id' => $naan, 'quantity' => 4]],
+        ])->assertOk()
+            ->assertJsonPath('data.kitchen_status', 'pending')
+            ->assertJsonPath('data.kitchen_round', 2);
+
+        $items = DB::table('restaurant_order_items')->where('order_id', $id)->get()->keyBy('menu_item_id');
+        $this->assertEquals(1, (float) $items[$karahi]->done_quantity); // finished before
+        $this->assertEquals(2, (float) $items[$naan]->done_quantity);   // 2 of 4 finished, 2 new
+    }
 }

@@ -25,19 +25,27 @@
         :class="o.kitchen_status === 'ready' ? 'ring-4 ring-green-500' : ageMinutes(o) >= 20 ? 'ring-4 ring-red-500' : ''"
       >
         <div class="px-4 py-2 flex items-center justify-between" :class="o.kitchen_status === 'ready' ? 'bg-green-600 text-white' : 'bg-orange-500 text-white'">
-          <span class="text-2xl font-black">#{{ o.token_label }}</span>
+          <span class="text-2xl font-black">#{{ o.token_label }}
+            <span v-if="(o.kitchen_round || 1) > 1" class="ml-1 align-middle text-xs font-bold bg-white text-orange-600 rounded px-1.5 py-0.5">ADD-ON</span>
+          </span>
           <span class="text-right text-xs">
             <div class="font-semibold">{{ typeLabel(o.order_type) }}{{ o.table_label ? ' · ' + o.table_label : '' }}</div>
             <div>{{ ageMinutes(o) }} min ago</div>
           </span>
         </div>
         <div class="p-4 flex-1 space-y-1">
-          <div v-for="it in o.items" :key="it.id" class="text-base">
-            <span class="font-black mr-2">{{ qty(it.quantity) }}×</span>
-            <span class="font-semibold">{{ it.name }}</span>
-            <span v-if="it.name_ur" class="text-gray-500 text-sm ml-1" dir="rtl">{{ it.name_ur }}</span>
-            <div v-if="it.notes" class="text-sm text-red-600 italic ml-6">* {{ it.notes }}</div>
-          </div>
+          <template v-for="it in o.items" :key="it.id">
+            <div v-if="newQty(it) > 0" class="text-base rounded px-1" :class="(o.kitchen_round || 1) > 1 ? 'bg-yellow-100' : ''">
+              <span class="font-black mr-2">{{ qty(newQty(it)) }}×</span>
+              <span class="font-semibold">{{ it.name }}</span>
+              <span v-if="(o.kitchen_round || 1) > 1" class="ml-1 text-[10px] font-bold text-white bg-orange-500 rounded px-1">NEW</span>
+              <span v-if="it.name_ur" class="text-gray-500 text-sm ml-1" dir="rtl">{{ it.name_ur }}</span>
+              <div v-if="it.notes" class="text-sm text-red-600 italic ml-6">* {{ it.notes }}</div>
+            </div>
+            <div v-if="doneQty(it) > 0" class="text-sm text-gray-400 line-through px-1">
+              <span class="mr-2">{{ qty(doneQty(it)) }}×</span>{{ it.name }} <span class="no-underline">✓ done</span>
+            </div>
+          </template>
           <div v-if="o.notes" class="mt-2 text-sm bg-yellow-50 border border-yellow-200 rounded p-2">{{ o.notes }}</div>
         </div>
         <div class="p-3 border-t border-gray-100">
@@ -71,6 +79,8 @@ let clock: number | undefined;
 
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
 const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
+const doneQty = (it: any) => Math.min(Number(it.done_quantity || 0), Number(it.quantity));
+const newQty = (it: any) => Math.round((Number(it.quantity) - doneQty(it)) * 1000) / 1000;
 const ageMinutes = (o: RestaurantOrder) => Math.max(0, Math.floor((now.value - new Date(o.created_at).getTime()) / 60000));
 
 const pending = computed(() => orders.value.filter((o) => o.kitchen_status === 'pending'));

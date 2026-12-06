@@ -1,16 +1,26 @@
+/* Accent colours as variables: emerald by default, the restaurant theme changes them */
+:root {
+  --mp-accent: #059669; --mp-accent-dark: #047857; --mp-accent-soft: #f0fdf4; --mp-accent-soft-2: #dcfce7;
+  --mp-accent-border: #bbf7d0; --mp-accent-text: #065f46; --mp-radius: 8px;
+}
 /* ============================================================
    Shared styles for the general modules (restaurant, staff,
    inventory). Every class is prefixed "mp-" so nothing else in
    the app is affected. Colours follow the app (emerald accent).
    ============================================================ */
-.mp-page { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 100%; }
-.mp-grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.mp-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.mp-page { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; overflow: hidden; }
+.mp-page.mp-scroll { overflow-y: auto; }
+.mp-grow { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Lists: the table scrolls inside the page; header on top, totals stuck to the bottom, aligned to columns */
+.mp-grow > .mp-list, .mp-grow .data-table-wrapper { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mp-grow .table-container { flex: 1; min-height: 0; max-height: none !important; }
+.mp-grow .data-table tfoot td { position: sticky; bottom: 0; z-index: 15; background: var(--mp-accent-soft); border-top: 2px solid var(--mp-accent-border); color: var(--mp-accent-text); font-weight: 700; white-space: nowrap; }
+.mp-card { background: #fff; border: 1px solid #e5e7eb; border-radius: var(--mp-radius); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .mp-card-pad { padding: 12px; }
 .mp-card-title { font-size: 13px; font-weight: 600; color: #111827; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .mp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mp-input, .mp-select { padding: 4px 8px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 12px; height: 28px; background: #fff; }
-.mp-input:focus, .mp-select:focus { outline: none; border-color: #059669; box-shadow: 0 0 0 2px rgba(5,150,105,.1); }
+.mp-input:focus, .mp-select:focus { outline: none; border-color: var(--mp-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mp-accent) 15%, transparent); }
 .mp-label { display: block; font-size: 11px; font-weight: 500; color: #4b5563; margin-bottom: 3px; }
 .mp-field .mp-input, .mp-field .mp-select, .mp-field textarea { width: 100%; height: 32px; font-size: 13px; }
 .mp-field textarea { height: auto; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; }
@@ -22,10 +32,10 @@
 
 .mp-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: all .15s; white-space: nowrap; }
 .mp-btn:disabled { opacity: .45; cursor: not-allowed; }
-.mp-btn-primary { background: #059669; color: #fff; }
-.mp-btn-primary:hover:not(:disabled) { background: #047857; }
-.mp-btn-light { background: #f0fdf4; color: #065f46; border-color: #bbf7d0; }
-.mp-btn-light:hover:not(:disabled) { background: #dcfce7; }
+.mp-btn-primary { background: var(--mp-accent); color: #fff; }
+.mp-btn-primary:hover:not(:disabled) { background: var(--mp-accent-dark); }
+.mp-btn-light { background: var(--mp-accent-soft); color: var(--mp-accent-text); border-color: var(--mp-accent-border); }
+.mp-btn-light:hover:not(:disabled) { background: var(--mp-accent-soft-2); }
 .mp-btn-ghost { background: #fff; color: #374151; border-color: #d1d5db; }
 .mp-btn-ghost:hover:not(:disabled) { background: #f9fafb; }
 .mp-btn-danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
@@ -37,7 +47,7 @@
 .mp-act { padding: 2px 6px; border: none; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: 500; margin: 0 1px; }
 .mp-act-view { color: #065f46; background: #ecfdf5; }
 .mp-act-edit { color: #1d4ed8; background: #e8f0fe; }
-.mp-act-pay { color: #fff; background: #059669; }
+.mp-act-pay { color: #fff; background: var(--mp-accent); }
 .mp-act-warn { color: #9a3412; background: #ffedd5; }
 .mp-act-delete { color: #dc2626; background: #fee2e2; }
 .mp-act:hover { filter: brightness(.95); }
@@ -50,7 +60,7 @@
 .mp-badge-gray { background: #f3f4f6; color: #4b5563; }
 
 .mp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
-.mp-stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
+.mp-stat { background: #fff; border: 1px solid #e5e7eb; border-radius: var(--mp-radius); padding: 10px 12px; }
 .mp-stat-label { font-size: 11px; color: #6b7280; }
 .mp-stat-value { font-size: 20px; font-weight: 800; color: #111827; line-height: 1.3; }
 .mp-stat-sub { font-size: 11px; color: #9ca3af; }
@@ -60,7 +70,7 @@
 
 .mp-tabs { display: inline-flex; gap: 2px; padding: 3px; background: #f3f4f6; border-radius: 8px; }
 .mp-tab { padding: 5px 12px; border-radius: 6px; font-size: 12px; color: #4b5563; background: transparent; border: none; cursor: pointer; }
-.mp-tab.active { background: #fff; color: #065f46; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.mp-tab.active { background: #fff; color: var(--mp-accent-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
 .mp-muted { color: #6b7280; font-size: 12px; }
 .mp-empty { text-align: center; color: #9ca3af; padding: 32px 0; font-size: 13px; }

@@ -25,13 +25,19 @@
       />
       <div v-if="notGenerated > 0 && slips.length" class="mp-hint">{{ notGenerated }} active staff member(s) have no slip for {{ monthLabel(period) }} yet. Click “Generate” to add them (existing slips are not changed).</div>
       <div class="mp-grow">
-        <DataTable
+        <ListTable
           :data="pageRows"
           :columns="slipColumns"
           :selectable="true"
           :selected-ids="selectedIds"
           :loading="loading"
-          :show-total="false"
+          :totals="{ net_salary: money(slipTotals.net), paid_amount: money(slipTotals.paid), status: 'Due ' + money(slipTotals.due) }"
+          :page="page"
+          :per-page="perPage"
+          :total-pages="totalPages"
+          :total-items="slips.length"
+          @update:per-page="setPerPage"
+          @page-change="goToPage"
           :empty-message="`No salary slips for ${monthLabel(period)}. Click “Generate salaries”.`"
           @update:selected-ids="selectedIds = $event"
         >
@@ -56,44 +62,25 @@
             <button class="mp-act mp-act-view" @click="printSlip(item)">Print</button>
             <button v-if="editable(item)" class="mp-act mp-act-delete" @click="deleteSlip(item)">Delete</button>
           </template>
-        </DataTable>
+        </ListTable>
       </div>
-      <StickyTotalRow
-        :columns="[{ key: 'net', label: 'Net' }, { key: 'paid', label: 'Paid' }, { key: 'due', label: 'Due' }]"
-        :totals="slipTotals"
-        :row-count="pageRows.length"
-        :total-items="slips.length"
-        :formatters="{ net: (v: any) => 'Net ' + money(v), paid: (v: any) => 'Paid ' + money(v), due: (v: any) => 'Remaining ' + money(v) }"
-        :per-page="perPage"
-        :current-page="page"
-        :total-pages="totalPages"
-        @update:perPage="setPerPage"
-        @pageChange="goToPage"
-      />
     </template>
 
     <!-- ============ ADVANCES ============ -->
     <template v-if="tab === 'advances'">
       <ActionBar :actions="[{ key: 'add', label: '+ Give advance', event: 'add' }]" :selected-count="0" :all-selected="false" :loading="loading" @refresh="loadAdvances" @add="showAdvance = true" />
       <div class="mp-grow">
-        <DataTable :data="advances" :columns="advanceColumns" :loading="loading" :show-total="false" empty-message="No advances">
+        <ListTable :data="advances" :columns="advanceColumns" :loading="loading" :totals="{ amount: money(advances.reduce((t, a) => t + n(a.amount), 0)), status: 'Pending ' + money(advances.filter((a) => !a.payslip_id).reduce((t, a) => t + n(a.amount), 0)) }" empty-message="No advances">
           <template #col-member="{ item }"><b>{{ item.member?.name }}</b></template>
           <template #col-amount="{ item }"><b>{{ money(item.amount) }}</b></template>
           <template #col-status="{ item }"><span class="mp-badge" :class="item.payslip_id ? 'mp-badge-green' : 'mp-badge-amber'">{{ item.payslip_id ? 'Deducted' : 'Pending' }}</span></template>
           <template #actions="{ item }"><button v-if="!item.payslip_id" class="mp-act mp-act-delete" @click="deleteAdvance(item)">Delete</button></template>
-        </DataTable>
+        </ListTable>
       </div>
-      <StickyTotalRow
-        :columns="[{ key: 'pending', label: 'Pending' }, { key: 'all', label: 'All' }]"
-        :totals="{ pending: advances.filter((a) => !a.payslip_id).reduce((s, a) => s + n(a.amount), 0), all: advances.reduce((s, a) => s + n(a.amount), 0) }"
-        :row-count="advances.length"
-        :formatters="{ pending: (v: any) => 'Pending ' + money(v), all: (v: any) => 'All advances ' + money(v) }"
-        :total-pages="1"
-      />
     </template>
 
     <!-- ============ SETTINGS (full width) ============ -->
-    <div v-if="tab === 'settings' && settings" class="mp-grid-2">
+    <div v-if="tab === 'settings' && settings" class="mp-grid-2" style="overflow-y: auto; align-content: start">
       <div class="mp-card mp-card-pad">
         <div class="mp-card-title"><font-awesome-icon icon="fa-solid fa-user-clock" /> Attendance deductions</div>
         <label style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 10px">
@@ -174,8 +161,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import { staffApi, monthIso, monthLabel, todayIso, type Payslip, type StaffSettings } from '@/api/staff';
 import { money as fmtMoney, apiError } from '@/api/restaurant';

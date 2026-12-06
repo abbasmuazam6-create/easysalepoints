@@ -82,6 +82,7 @@ export interface OrderItem {
   unit?: string | null;
   unit_price: number | string;
   quantity: number | string;
+  done_quantity?: number | string;
   line_total: number | string;
   notes?: string | null;
 }
@@ -99,6 +100,7 @@ export interface RestaurantOrder {
   customer_address?: string | null;
   status: 'open' | 'paid' | 'cancelled';
   kitchen_status: 'pending' | 'ready' | 'served';
+  kitchen_round?: number;
   subtotal: number | string;
   discount_amount: number | string;
   service_charge_percent: number | string;
@@ -183,6 +185,7 @@ export const restaurantApi = {
   markPrinted: (id: number, type: 'receipt' | 'kot') => api.post(`/restaurant/orders/${id}/printed`, { type }),
 
   // Kitchen
+  getReadyFeed: (since?: string) => api.get('/restaurant/kitchen/ready-feed', { params: { since } }),
   getKitchenOrders: (params?: Record<string, any>) => api.get('/restaurant/kitchen/orders', { params }),
   setKitchenStatus: (id: number, kitchen_status: 'pending' | 'ready' | 'served') =>
     api.post(`/restaurant/orders/${id}/kitchen-status`, { kitchen_status }),

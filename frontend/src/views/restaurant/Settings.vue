@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-page">
+  <div class="mp-page mp-scroll">
     <div v-if="!form" class="mp-empty">Loading…</div>
 
     <template v-else>

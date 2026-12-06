@@ -31,13 +31,19 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable
+      <ListTable
         :data="pageRows"
         :columns="columns"
         :selectable="true"
         :selected-ids="selectedIds"
         :loading="loading"
-        :show-total="false"
+        :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="shown.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage"
         empty-message="No stock items"
         @update:selected-ids="selectedIds = $event"
       >
@@ -58,21 +64,8 @@
           <button class="mp-act mp-act-view" title="Opening stock / correction" @click="openAdjust(item, 'opening')">±</button>
           <button class="mp-act mp-act-edit" @click="openItem(item)">Edit</button>
         </template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="totalColumns"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="shown.length"
-      :formatters="{ value: (v: any) => 'Stock value ' + money(v), low: (v: any) => v + ' low' }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
 
     <!-- Item modal -->
     <AppModal v-model="showItem" :title="itemForm.id ? 'Edit stock item' : 'Add stock item'" size="md">
@@ -137,8 +130,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import { inventoryApi, qtyFmt, type InventoryMeta, type StockItem } from '@/api/inventory';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
@@ -184,6 +176,7 @@ const shown = computed(() => {
   return items.value.filter((i) => (!s || i.name.toLowerCase().includes(s)) && (!group.value || i.group === group.value) && (!lowOnly.value || i.is_low));
 });
 const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(shown, 50);
+const listTotals = computed(() => ({ stock_value: money(totals.value.value), group: totals.value.low ? `${totals.value.low} low` : '' }));
 const totals = computed(() => ({ value: sum('stock_value', shown.value), low: shown.value.filter((i) => i.is_low).length }));
 
 async function load() {

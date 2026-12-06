@@ -119,17 +119,24 @@ function receiptHtml(
 
 function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { duplicate: boolean }): string {
   const lang = settings.receipt_language === 'en' ? 'en' : 'both';
+  const round = Number(order.kitchen_round || 1);
   const lines = order.items
-    .map(
-      (it) => `<tr><td class="kot-item" style="width:18%">${qty(it.quantity)}</td>
-        <td class="kot-item">${itemName(it, lang)}${it.unit && it.unit !== 'plate' ? ` <span style="font-size:12px">(${esc(it.unit)})</span>` : ''}
-        ${it.notes ? `<div class="note">* ${esc(it.notes)}</div>` : ''}</td></tr>`
-    )
+    .map((it) => {
+      const done = Math.min(Number(it.done_quantity || 0), Number(it.quantity));
+      const fresh = Math.round((Number(it.quantity) - done) * 1000) / 1000;
+      const name = `${itemName(it, lang)}${it.unit && it.unit !== 'plate' ? ` <span style="font-size:12px">(${esc(it.unit)})</span>` : ''}`;
+      const note = it.notes ? `<div class="note">* ${esc(it.notes)}</div>` : '';
+      let out = '';
+      if (fresh > 0) out += `<tr><td class="kot-item" style="width:18%">${qty(fresh)}</td><td class="kot-item">${round > 1 ? '<b>NEW</b> ' : ''}${name}${note}</td></tr>`;
+      if (done > 0) out += `<tr><td style="width:18%;text-decoration:line-through;color:#555">${qty(done)}</td><td style="text-decoration:line-through;color:#555">${name} (done)</td></tr>`;
+      return out;
+    })
     .join('');
 
   return `<div class="ticket">
     <div class="c">
       <div class="b" style="font-size:16px">KITCHEN ORDER (KOT)</div>
+      ${Number(order.kitchen_round || 1) > 1 ? `<div class="dup">ADD-ON #${Number(order.kitchen_round) - 1}</div>` : ''}
       ${opts.duplicate ? '<div class="dup">REPRINT</div>' : ''}
       <div class="token">${esc(order.token_label)}</div>
       <div class="tag">${esc(ORDER_TYPE_LABELS[order.order_type] || order.order_type)}${order.table_label ? ' - ' + esc(order.table_label) : ''}</div>

@@ -24,13 +24,19 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable
+      <ListTable
         :data="pageRows"
         :columns="columns"
         :selectable="true"
         :selected-ids="selectedIds"
         :loading="loading"
-        :show-total="false"
+        :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="shown.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage"
         empty-message="No stock-in bills yet. Click “+ New stock-in”."
         @update:selected-ids="selectedIds = $event"
       >
@@ -50,21 +56,8 @@
         <template #actions="{ item }">
           <button class="mp-act mp-act-delete" title="Delete bill and take the stock back out" @click="removeBills([item])">Delete</button>
         </template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="totalColumns"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="shown.length"
-      :formatters="{ total: (v: any) => 'Total ' + money(v), paid: (v: any) => 'Paid ' + money(v), balance: (v: any) => 'Balance ' + money(v) }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
 
     <!-- New stock-in -->
     <AppModal v-model="showNew" title="New stock-in (supplier bill)" size="xl">
@@ -125,8 +118,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import { inventoryApi, qtyFmt, type StockItem } from '@/api/inventory';
 import { money as fmtMoney, apiError } from '@/api/restaurant';
@@ -197,6 +189,7 @@ const shown = computed(() => {
   );
 });
 const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(shown, 50);
+const listTotals = computed(() => ({ total: money(totals.value.total), paid: money(totals.value.paid), balance: money(totals.value.balance) }));
 const totals = computed(() => ({ total: sum('total', shown.value), paid: sum('paid', shown.value), balance: sum('balance', shown.value) }));
 
 function addLine() {

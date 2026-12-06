@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-page" style="overflow-y: auto">
+  <div class="mp-page mp-scroll">
     <!-- Header + quick actions -->
     <div class="mp-card mp-card-pad" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
       <div style="flex: 1; min-width: 200px">

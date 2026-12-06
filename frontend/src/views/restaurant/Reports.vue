@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-page" style="overflow-y: auto">
+  <div class="mp-page mp-scroll">
     <div class="mp-toolbar">
       <div class="mp-tabs">
         <button v-for="p in presets" :key="p.key" class="mp-tab" :class="{ active: preset === p.key }" @click="applyPreset(p.key)">{{ p.label }}</button>
@@ -55,8 +55,8 @@
 
       <!-- ============ ITEMS ============ -->
       <template v-if="tab === 'items'">
-        <div class="mp-grow">
-          <DataTable :data="itemRows" :columns="itemColumns" :show-total="false" empty-message="No items sold in this period">
+        <div class="mp-grow" style="min-height: 420px">
+          <ListTable :data="itemRows" :columns="itemColumns" :totals="{ amount: fmt(itemRows.reduce((t: number, i: any) => t + i.amount, 0)), cost: fmt(itemRows.reduce((t: number, i: any) => t + i.cost, 0)), profit: fmt(itemRows.reduce((t: number, i: any) => t + i.profit, 0)) }" :per-page="1000" empty-message="No items sold in this period">
             <template #col-qty="{ item }">{{ qty(item.qty) }}</template>
             <template #col-amount="{ item }"><b>{{ fmt(item.amount) }}</b></template>
             <template #col-cost="{ item }">{{ fmt(item.cost) }}</template>
@@ -65,15 +65,8 @@
               <div style="display: flex; align-items: center; gap: 6px"><div class="bar"><div :style="{ width: item.share + '%' }"></div></div>{{ item.share }}%</div>
             </template>
             <template #actions><span></span></template>
-          </DataTable>
+          </ListTable>
         </div>
-        <StickyTotalRow
-          :columns="[{ key: 'amount', label: 'Sales' }, { key: 'profit', label: 'Profit' }]"
-          :totals="{ amount: itemRows.reduce((s, i) => s + i.amount, 0), profit: itemRows.reduce((s, i) => s + i.profit, 0) }"
-          :row-count="itemRows.length"
-          :formatters="{ amount: (v: any) => 'Sales ' + fmt(v), profit: (v: any) => 'Profit ' + fmt(v) }"
-          :total-pages="1"
-        />
       </template>
 
       <!-- ============ CASH & STAFF ============ -->
@@ -116,8 +109,7 @@
 <script setup lang="ts">
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';

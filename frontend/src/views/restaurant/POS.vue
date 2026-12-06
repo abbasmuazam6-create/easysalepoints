@@ -54,8 +54,8 @@
             :class="it.is_available ? 'border-gray-200 hover:border-emerald-300 hover:shadow-md cursor-pointer bg-white' : 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed'"
             @click="addToCart(it)"
           >
-            <div class="h-24 w-full flex items-center justify-center text-3xl" :style="{ background: tileColor(it) }">
-              <img v-if="it.image" :src="itemImage(it)" class="h-full w-full object-cover" alt="" @error="($event.target as HTMLImageElement).style.display = 'none'" />
+            <div class="w-full aspect-[4/3] flex items-center justify-center text-3xl overflow-hidden" :style="{ background: it.image ? '#f8f8fb' : tileColor(it) }">
+              <img v-if="it.image" :src="itemImage(it)" class="max-h-full max-w-full object-contain" alt="" @error="($event.target as HTMLImageElement).style.display = 'none'" />
               <span v-else class="text-white/90 font-bold">{{ initials(it.name) }}</span>
             </div>
             <div class="p-2">
@@ -82,24 +82,14 @@
     <!-- ======================= RIGHT: ORDER ======================= -->
     <section class="w-[400px] shrink-0 flex flex-col bg-white rounded-xl border border-gray-200">
       <!-- Running orders -->
-      <div class="p-3 border-b border-gray-100">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Running orders ({{ openOrders.length }})</span>
-          <button class="text-xs text-gray-500 hover:text-gray-800" @click="loadOpenOrders"><i class="fa-solid fa-rotate"></i></button>
-        </div>
-        <div class="flex gap-2 overflow-x-auto pb-1">
-          <button
-            v-for="o in openOrders"
-            :key="o.id"
-            class="shrink-0 px-3 py-1.5 rounded-lg border text-xs text-left"
-            :class="editingOrder?.id === o.id ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:bg-gray-50'"
-            @click="loadOrderIntoCart(o)"
-          >
-            <div class="font-bold text-gray-800">#{{ o.token_label }}</div>
-            <div class="text-gray-500">{{ o.table_label || typeLabel(o.order_type) }} · {{ fmt(o.total) }}</div>
-          </button>
-          <span v-if="!openOrders.length" class="text-xs text-gray-400">No unpaid orders</span>
-        </div>
+      <div class="p-3 border-b border-gray-100 flex items-center gap-2">
+        <button class="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 transition" @click="showRunning = true">
+          <span class="text-sm font-semibold text-amber-900"><i class="fa-solid fa-list-check mr-1"></i>Running orders</span>
+          <span class="text-xs font-bold text-white bg-amber-500 rounded-full px-2 py-0.5">{{ openOrders.length }}</span>
+        </button>
+        <button class="px-3 py-2 rounded-xl border border-gray-200 hover:bg-gray-50 text-sm" title="Tables" @click="showRunning = true; runningTab = 'tables'">
+          <i class="fa-solid fa-chair"></i>
+        </button>
       </div>
 
       <!-- Order type -->
@@ -209,6 +199,73 @@
       </div>
     </section>
 
+    <!-- ======================= RUNNING ORDERS ======================= -->
+    <AppModal v-model="showRunning" title="Running orders" size="xl">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <div class="mp-tabs">
+          <button class="mp-tab" :class="{ active: runningTab === 'orders' }" @click="runningTab = 'orders'">Orders ({{ openOrders.length }})</button>
+          <button class="mp-tab" :class="{ active: runningTab === 'tables' }" @click="runningTab = 'tables'">Tables</button>
+        </div>
+        <template v-if="runningTab === 'orders'">
+          <div class="mp-tabs">
+            <button v-for="f in runningFilters" :key="f.key" class="mp-tab" :class="{ active: runningFilter === f.key }" @click="runningFilter = f.key">{{ f.label }}</button>
+          </div>
+          <input v-model="runningSearch" class="mp-input" placeholder="Token, table, customer…" />
+        </template>
+        <span class="flex-1"></span>
+        <button class="mp-btn mp-btn-ghost" @click="loadOpenOrders"><i class="fa-solid fa-rotate"></i></button>
+      </div>
+
+      <!-- Orders as cards -->
+      <div v-if="runningTab === 'orders'">
+        <div v-if="!runningShown.length" class="mp-empty">No running orders</div>
+        <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+          <div v-for="o in runningShown" :key="o.id" class="rounded-2xl border p-3 flex flex-col gap-2"
+               :class="o.kitchen_status === 'ready' ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-white'">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="text-xl font-black text-gray-900">#{{ o.token_label }}</div>
+                <div class="text-xs text-gray-500">{{ o.table_label ? 'Table ' + o.table_label : typeLabel(o.order_type) }}<span v-if="o.customer_name"> · {{ o.customer_name }}</span></div>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" :class="o.kitchen_status === 'ready' ? 'bg-green-600 text-white' : o.kitchen_status === 'served' ? 'bg-gray-200 text-gray-700' : 'bg-amber-100 text-amber-800'">
+                  {{ o.kitchen_status === 'ready' ? 'Food ready' : o.kitchen_status === 'served' ? 'Served' : 'Cooking' }}
+                </span>
+                <div class="text-[11px] mt-1" :class="minutesAgo(o.created_at) >= 30 ? 'text-red-600 font-semibold' : 'text-gray-400'">{{ minutesAgo(o.created_at) }} min</div>
+              </div>
+            </div>
+            <div class="text-xs text-gray-600 leading-5 line-clamp-3">{{ o.items.map((i) => qtyTxt(i.quantity) + '× ' + i.name).join(', ') }}</div>
+            <div class="flex items-center justify-between pt-1 border-t border-gray-100">
+              <span class="text-base font-extrabold">{{ fmt(o.total) }}</span>
+              <div class="flex gap-1">
+                <button class="mp-btn mp-btn-ghost" title="Print bill for the table" @click="printTableBill(o)"><i class="fa-solid fa-print"></i></button>
+                <button class="mp-btn mp-btn-light" @click="openRunning(o)"><i class="fa-solid fa-plus"></i> Add items</button>
+                <button class="mp-btn mp-btn-primary" @click="payRunning(o)">Pay</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tables view -->
+      <div v-else>
+        <div v-if="!(settings?.tables || []).length" class="mp-hint">No tables yet. Add them in Settings › Restaurant › Order types &amp; tables.</div>
+        <div class="grid gap-3 grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
+          <button v-for="t in settings?.tables || []" :key="t"
+                  class="rounded-2xl border-2 p-3 text-left transition hover:shadow-md"
+                  :class="tableOrder(t) ? (tableOrder(t)!.kitchen_status === 'ready' ? 'border-green-400 bg-green-50' : 'border-amber-300 bg-amber-50') : 'border-dashed border-gray-300 bg-white'"
+                  @click="tableOrder(t) ? openRunning(tableOrder(t)!) : startTable(t)">
+            <div class="text-lg font-black text-gray-800">{{ t }}</div>
+            <template v-if="tableOrder(t)">
+              <div class="text-xs text-gray-600">#{{ tableOrder(t)!.token_label }} · {{ minutesAgo(tableOrder(t)!.created_at) }}m</div>
+              <div class="text-sm font-bold">{{ fmt(tableOrder(t)!.total) }}</div>
+            </template>
+            <div v-else class="text-xs text-gray-400">Free · tap to start</div>
+          </button>
+        </div>
+      </div>
+    </AppModal>
+
     <!-- ======================= PAY MODAL ======================= -->
     <div v-if="showPay" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="showPay = false">
       <div class="bg-white rounded-2xl w-full max-w-md p-5 space-y-4">
@@ -300,7 +357,9 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS, CREDIT_METHOD } from '@/api/restaurant';
 import type { MenuCategory, MenuItem, RestaurantOrder, OrderPayload } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
-import { printKot, printKotAndReceipt } from '@/utils/restaurantPrint';
+import { printKot, printKotAndReceipt, printReceipt } from '@/utils/restaurantPrint';
+import AppModal from '@/components/common/AppModal.vue';
+import '@/styles/module-pages.css';
 import { useToastStore } from '@/stores/toast';
 
 interface CartLine {
@@ -354,6 +413,19 @@ let customerTimer: number | undefined;
 
 let refreshTimer: number | undefined;
 
+// Running orders panel
+const showRunning = ref(false);
+const runningTab = ref<'orders' | 'tables'>('orders');
+const runningFilter = ref('all');
+const runningSearch = ref('');
+const runningFilters = [
+  { key: 'all', label: 'All' },
+  { key: 'dine_in', label: 'Dine-In' },
+  { key: 'takeaway', label: 'Takeaway' },
+  { key: 'delivery', label: 'Delivery' },
+  { key: 'ready', label: 'Food ready' },
+];
+
 // ------------------------------------------------------------
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
@@ -392,6 +464,40 @@ const quickCash = computed(() => {
   [100, 500, 1000, 5000].forEach((step) => set.add(Math.ceil(t / step) * step));
   return Array.from(set).filter((v) => v >= t).sort((a, b) => a - b).slice(0, 5);
 });
+
+const minutesAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+const qtyTxt = (v: any) => (Number(v) % 1 === 0 ? String(Number(v)) : Number(v).toFixed(2));
+const runningShown = computed(() => {
+  const q = runningSearch.value.trim().toLowerCase();
+  return openOrders.value.filter((o) => {
+    if (runningFilter.value === 'ready' && o.kitchen_status !== 'ready') return false;
+    if (!['all', 'ready'].includes(runningFilter.value) && o.order_type !== runningFilter.value) return false;
+    return !q || [o.token_label, o.table_label, o.customer_name, o.customer_phone].some((v) => (v || '').toLowerCase().includes(q));
+  });
+});
+const tableOrder = (t: string) => openOrders.value.find((o) => o.table_label === t) || null;
+
+function openRunning(o: RestaurantOrder) {
+  loadOrderIntoCart(o);
+  showRunning.value = false;
+}
+function payRunning(o: RestaurantOrder) {
+  loadOrderIntoCart(o);
+  showRunning.value = false;
+  openPay();
+}
+function startTable(t: string) {
+  resetCart();
+  orderType.value = 'dine_in';
+  tableLabel.value = t;
+  showRunning.value = false;
+  showToast(`New order for table ${t}: tap menu items`, 'info');
+}
+function printTableBill(o: RestaurantOrder) {
+  if (!settings.value || !shop.value) return;
+  printReceipt(o, settings.value, shop.value, 1, o.receipt_print_count > 0, logoUrl());
+  restaurantApi.markPrinted(o.id, 'receipt').then((r) => (o.receipt_print_count = r.data.data.count)).catch(() => {});
+}
 
 function round2(n: number) {
   return Math.round(n * 100) / 100;

@@ -24,13 +24,19 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable
+      <ListTable
         :data="pageRows"
         :columns="columns"
         :selectable="true"
         :selected-ids="selectedIds"
         :loading="loading"
-        :show-total="false"
+        :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="shown.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage"
         empty-message="No staff yet. Click “+ Add staff”."
         @update:selected-ids="selectedIds = $event"
       >
@@ -61,21 +67,8 @@
           <button class="mp-act mp-act-edit" @click="openMember(item)">Edit</button>
           <button class="mp-act mp-act-delete" @click="removeMembers([item])">Remove</button>
         </template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="totalColumns"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="shown.length"
-      :formatters="{ salary: (v: any) => 'Monthly salaries ' + money(v), logins: (v: any) => v + ' with app login' }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
 
     <!-- ============ MEMBER MODAL ============ -->
     <AppModal v-model="showForm" :title="form.id ? 'Edit staff member' : 'Add staff member'" size="xl">
@@ -150,8 +143,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import ImageUpload from '@/components/common/ImageUpload.vue';
 import { staffApi, type StaffMember, type StaffType } from '@/api/staff';
@@ -215,6 +207,7 @@ const shown = computed(() => {
   );
 });
 const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage, sum } = useClientTable(shown, 50);
+const listTotals = computed(() => ({ monthly_salary: money(totals.value.salary), app_login: `${totals.value.logins} logins` }));
 const totals = computed(() => ({
   salary: sum((m) => (m.is_active ? Number(m.monthly_salary) : 0), shown.value),
   logins: shown.value.filter((m) => m.app_login).length,

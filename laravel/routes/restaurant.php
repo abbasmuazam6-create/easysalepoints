@@ -49,6 +49,7 @@ Route::prefix('restaurant')->group(function () {
     Route::middleware('permission:restaurant-pos.view')->post('/orders/{id}/printed', [RestaurantOrderController::class, 'markPrinted'])->whereNumber('id');
 
     // Kitchen (KOT queue)
+    Route::middleware('permission:restaurant-pos.view')->get('/kitchen/ready-feed', [RestaurantOrderController::class, 'readyFeed']);
     Route::middleware('permission:restaurant-kitchen.view')->get('/kitchen/orders', [RestaurantOrderController::class, 'index']);
     Route::middleware('permission:restaurant-kitchen.view')->post('/orders/{id}/kitchen-status', [RestaurantOrderController::class, 'kitchenStatus'])->whereNumber('id');
 

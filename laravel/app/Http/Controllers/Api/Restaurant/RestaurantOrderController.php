@@ -175,10 +175,35 @@ class RestaurantOrderController extends RestaurantBaseController
                     'customer_phone' => $data['customer_phone'] ?? null,
                     'customer_address' => $data['customer_address'] ?? null,
                     'notes' => $data['notes'] ?? null,
-                    'kitchen_status' => 'pending', // new items go back to the kitchen
                 ]);
+
+                // Remember what the kitchen already finished, line by line
+                $done = [];
+                foreach ($locked->items()->get() as $old) {
+                    $k = $old->menu_item_id . '|' . trim((string) $old->notes);
+                    $done[$k] = ($done[$k] ?? 0) + (float) $old->done_quantity;
+                }
+
                 $locked->items()->delete();
                 $this->writeItemsAndTotals($locked, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+
+                $hasNew = false;
+                foreach ($locked->items()->get() as $line) {
+                    $k = $line->menu_item_id . '|' . trim((string) $line->notes);
+                    $carry = min((float) $line->quantity, $done[$k] ?? 0);
+                    $done[$k] = max(0, ($done[$k] ?? 0) - $carry);
+                    if ($carry > 0) $line->update(['done_quantity' => $carry]);
+                    if ((float) $line->quantity - $carry > 0.0005) $hasNew = true;
+                }
+
+                // New items go back to the kitchen as an add-on round; finished items stay marked
+                if ($hasNew && $locked->kitchen_status !== 'pending') {
+                    $locked->update([
+                        'kitchen_status' => 'pending',
+                        'kitchen_round' => (int) $locked->kitchen_round + 1,
+                        'ready_at' => null,
+                    ]);
+                }
             });
         } catch (\RuntimeException $e) {
             return $this->fail($e->getMessage());
@@ -265,12 +290,37 @@ class RestaurantOrderController extends RestaurantBaseController
         if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
 
         $order = Order::where('shop_id', $shop->id)->findOrFail($id);
-        $order->update([
-            'kitchen_status' => $request->kitchen_status,
-            'ready_at' => $request->kitchen_status === 'ready' ? now() : $order->ready_at,
-        ]);
+        DB::transaction(function () use ($order, $request) {
+            $order->update([
+                'kitchen_status' => $request->kitchen_status,
+                'ready_at' => $request->kitchen_status === 'ready' ? now() : $order->ready_at,
+            ]);
+            if (in_array($request->kitchen_status, ['ready', 'served'], true)) {
+                // Everything on the ticket is now finished
+                $order->items()->update(['done_quantity' => DB::raw('quantity')]);
+            }
+        });
 
         return $this->ok($order->fresh(), 'Kitchen status updated');
+    }
+
+    // ============================================================
+    // "FOOD READY" FEED for cashier / admin alerts (polled every few seconds)
+    // ============================================================
+    public function readyFeed(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $since = $request->filled('since') ? \Carbon\Carbon::parse($request->since) : now()->subMinutes(2);
+        $rows = Order::where('shop_id', $shop->id)
+            ->where('kitchen_status', 'ready')
+            ->whereIn('status', ['open', 'paid'])
+            ->where('ready_at', '>', $since)
+            ->orderBy('ready_at')
+            ->get(['id', 'token_label', 'order_type', 'table_label', 'customer_name', 'status', 'ready_at', 'kitchen_round']);
+
+        return $this->ok(['server_time' => now()->toIso8601String(), 'ready' => $rows]);
     }
 
     // ============================================================

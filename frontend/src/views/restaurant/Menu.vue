@@ -31,13 +31,19 @@
     </div>
 
     <div class="mp-grow">
-      <DataTable
+      <ListTable
         :data="pageRows"
         :columns="columns"
         :selectable="true"
         :selected-ids="selectedIds"
         :loading="loading"
-        :show-total="false"
+        :totals="listTotals"
+        :page="page"
+        :per-page="perPage"
+        :total-pages="totalPages"
+        :total-items="shownItems.length"
+        @update:per-page="setPerPage"
+        @page-change="goToPage"
         empty-message="No menu items"
         @update:selected-ids="selectedIds = $event"
       >
@@ -70,21 +76,8 @@
           <button class="mp-act mp-act-edit" @click="openItem(item)">Edit</button>
           <button class="mp-act mp-act-delete" @click="deleteItems([item])">Delete</button>
         </template>
-      </DataTable>
+      </ListTable>
     </div>
-
-    <StickyTotalRow
-      :columns="totalColumns"
-      :totals="totals"
-      :row-count="pageRows.length"
-      :total-items="shownItems.length"
-      :formatters="{ available: (v: any) => v + ' available', soldOut: (v: any) => v + ' sold out', margin: (v: any) => 'Avg margin ' + v + '%' }"
-      :per-page="perPage"
-      :current-page="page"
-      :total-pages="totalPages"
-      @update:perPage="setPerPage"
-      @pageChange="goToPage"
-    />
 
     <!-- ============ ITEM MODAL ============ -->
     <AppModal v-model="showItem" :title="itemForm.id ? 'Edit menu item' : 'Add menu item'" size="lg">
@@ -171,8 +164,7 @@
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
-import DataTable from '@/components/common/DataTable.vue';
-import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
+import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
 import ImageUpload from '@/components/common/ImageUpload.vue';
 import { restaurantApi, mediaUrl, money, apiError, type MenuCategory, type MenuItem } from '@/api/restaurant';
@@ -242,6 +234,10 @@ const shownItems = computed(() => {
   );
 });
 const { perPage, page, totalPages, pageRows, selectedIds, selectedRows, allSelected, toggleAll, setPerPage, goToPage } = useClientTable(shownItems, 50);
+const listTotals = computed(() => ({
+  category: `${totals.value.available} available · ${totals.value.soldOut} sold out`,
+  margin: totals.value.margin === '—' ? '' : `avg ${totals.value.margin}%`,
+}));
 const totals = computed(() => {
   const withCost = shownItems.value.filter((i) => i.cost_price != null && Number(i.price) > 0);
   return {
