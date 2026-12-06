@@ -76,7 +76,8 @@
           <button class="mp-act mp-act-edit" title="Print KOT" @click="reprint(item, 'kot')">KOT</button>
           <button v-if="item.status === 'open'" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
           <button v-if="(item.khata_balance || 0) > 0" class="mp-act mp-act-pay" @click="startReceive(item)">Receive</button>
-          <button v-if="item.status !== 'cancelled'" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
+          <button v-if="item.status === 'paid' && canVoid" class="mp-act mp-act-warn" title="Paid by mistake? Make the bill unpaid again" @click="startCancel(item, 'revert')">Revert</button>
+          <button v-if="item.status !== 'cancelled' && canVoid" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
         </template>
       </ListTable>
     </div>
@@ -150,14 +151,19 @@
     </AppModal>
 
     <!-- Cancel -->
-    <AppModal :model-value="!!cancelOrder" :title="cancelOrder ? `Cancel token #${cancelOrder.token_label}` : ''" size="sm" @update:model-value="cancelOrder = null">
+    <AppModal :model-value="!!cancelOrder" :title="cancelOrder ? `${cancelMode === 'revert' ? 'Revert payment of' : 'Cancel'} token #${cancelOrder.token_label}` : ''" size="sm" @update:model-value="cancelOrder = null">
       <div class="mp-field">
         <label class="mp-label">Reason (saved in the audit log)</label>
-        <input v-model="cancelReason" class="mp-input" placeholder="e.g. customer left, wrong order" />
-        <p class="mp-muted" style="margin-top: 6px">Stock used by this bill is put back. An udhaar bill is removed from the customer's khata.</p>
+        <input v-model="cancelReason" class="mp-input" :placeholder="cancelMode === 'revert' ? 'e.g. paid by mistake, wrong payment method' : 'e.g. customer left, wrong order'" />
+        <p v-if="cancelMode === 'revert'" class="mp-muted" style="margin-top: 6px">
+          The bill becomes <b>unpaid</b> again ({{ cancelOrder ? methodLabel(cancelOrder.payment_method) : '' }} removed), so you can edit it or take payment again.
+          Stock is put back, and an udhaar bill is taken off the customer's khata.
+        </p>
+        <p v-else class="mp-muted" style="margin-top: 6px">Stock used by this bill is put back. An udhaar bill is removed from the customer's khata.</p>
       </div>
       <template #footer>
-        <button class="mp-btn mp-btn-danger mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Cancel order</button>
+        <button v-if="cancelMode === 'revert'" class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Revert payment</button>
+        <button v-else class="mp-btn mp-btn-danger mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Cancel order</button>
       </template>
     </AppModal>
   </div>
@@ -175,6 +181,7 @@ import { useClientTable } from '@/composables/useClientTable';
 import { printReceipt, printKot } from '@/utils/restaurantPrint';
 import { todayIso } from '@/api/staff';
 import { useToastStore } from '@/stores/toast';
+import { usePermissions } from '@/composables/usePermissions';
 
 const { showToast } = useToastStore();
 const { settings, shop, loadSettings, logoUrl } = useRestaurant();
@@ -221,6 +228,9 @@ const reference = ref('');
 const received = ref<number | null>(null);
 const cancelOrder = ref<RestaurantOrder | null>(null);
 const cancelReason = ref('');
+const cancelMode = ref<'cancel' | 'revert'>('cancel');
+const { can } = usePermissions();
+const canVoid = computed(() => can('restaurant-orders.cancel'));
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
@@ -367,7 +377,8 @@ async function confirmReceive() {
   }
 }
 
-function startCancel(o: RestaurantOrder) {
+function startCancel(o: RestaurantOrder, mode: 'cancel' | 'revert' = 'cancel') {
+  cancelMode.value = mode;
   cancelOrder.value = o;
   cancelReason.value = '';
 }
@@ -376,12 +387,18 @@ async function confirmCancel() {
   if (!cancelOrder.value) return;
   busy.value = true;
   try {
-    await restaurantApi.cancelOrder(cancelOrder.value.id, cancelReason.value.trim());
-    showToast(`Token #${cancelOrder.value.token_label} cancelled`, 'success');
+    const o = cancelOrder.value;
+    if (cancelMode.value === 'revert') {
+      await restaurantApi.revertPayment(o.id, cancelReason.value.trim());
+      showToast(`Token #${o.token_label} is unpaid again`, 'success');
+    } else {
+      await restaurantApi.cancelOrder(o.id, cancelReason.value.trim());
+      showToast(`Token #${o.token_label} cancelled`, 'success');
+    }
     cancelOrder.value = null;
     load();
   } catch (e) {
-    showToast(apiError(e, 'Could not cancel'), 'error');
+    showToast(apiError(e, cancelMode.value === 'revert' ? 'Could not revert the payment' : 'Could not cancel'), 'error');
   } finally {
     busy.value = false;
   }

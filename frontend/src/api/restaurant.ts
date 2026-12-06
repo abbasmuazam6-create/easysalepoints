@@ -184,6 +184,7 @@ export const restaurantApi = {
   updateOrder: (id: number, data: OrderPayload) => api.put(`/restaurant/orders/${id}`, data),
   payOrder: (id: number, payment: PaymentPayload) => api.post(`/restaurant/orders/${id}/pay`, { payment }),
   cancelOrder: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/cancel`, { reason }),
+  revertPayment: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/revert-payment`, { reason }),
   markPrinted: (id: number, type: 'receipt' | 'kot') => api.post(`/restaurant/orders/${id}/printed`, { type }),
 
   // Kitchen

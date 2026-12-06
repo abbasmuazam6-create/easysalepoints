@@ -46,6 +46,7 @@ Route::prefix('restaurant')->group(function () {
     Route::middleware('permission:restaurant-pos.create')->put('/orders/{id}', [RestaurantOrderController::class, 'update'])->whereNumber('id');
     Route::middleware('permission:restaurant-pos.create')->post('/orders/{id}/pay', [RestaurantOrderController::class, 'pay'])->whereNumber('id');
     Route::middleware('permission:restaurant-orders.cancel')->post('/orders/{id}/cancel', [RestaurantOrderController::class, 'cancel'])->whereNumber('id');
+    Route::middleware('permission:restaurant-orders.cancel')->post('/orders/{id}/revert-payment', [RestaurantOrderController::class, 'revertPayment'])->whereNumber('id');
     Route::middleware('permission:restaurant-pos.view')->post('/orders/{id}/printed', [RestaurantOrderController::class, 'markPrinted'])->whereNumber('id');
 
     // Kitchen (KOT queue)

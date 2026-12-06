@@ -195,6 +195,44 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
     }
 
+    public function test_paid_bill_can_be_reverted_to_unpaid_and_paid_again(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 600, 250);
+        $customerId = $this->makeCustomer($shopId);
+        $balanceBefore = (float) DB::table('customers')->where('id', $customerId)->value('balance');
+
+        // Cash bill paid by mistake -> revert needs a reason, then it is open again
+        $cash = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]], 'payment' => ['method' => 'cash'],
+        ])->assertStatus(201)->json('data.id');
+
+        $this->postJson("/api/restaurant/orders/{$cash}/revert-payment", [])->assertStatus(422);
+        $this->postJson("/api/restaurant/orders/{$cash}/revert-payment", ['reason' => 'Paid by mistake'])
+            ->assertOk()->assertJsonPath('data.status', 'open')->assertJsonPath('data.payment_method', null);
+        $this->assertDatabaseHas('audit_logs', ['entity_type' => 'RestaurantOrder', 'entity_id' => $cash, 'action' => 'restaurant_order.payment_reverted']);
+
+        // an open bill cannot be reverted again
+        $this->postJson("/api/restaurant/orders/{$cash}/revert-payment", ['reason' => 'Twice'])->assertStatus(422);
+
+        // it is not counted as a sale while unpaid, and can be paid again
+        $this->assertEquals(0, $this->getJson('/api/restaurant/reports/summary')->json('data.totals.orders'));
+        $this->postJson("/api/restaurant/orders/{$cash}/pay", ['payment' => ['method' => 'cash']])->assertOk()->assertJsonPath('data.status', 'paid');
+        $this->assertEquals(1200, (float) $this->getJson('/api/restaurant/reports/summary')->json('data.totals.sales'));
+
+        // Udhaar bill reverted -> taken off the khata
+        $credit = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+            'payment' => ['method' => 'credit', 'customer_id' => $customerId],
+        ])->assertStatus(201);
+        $saleId = $credit->json('data.sale_id');
+        $this->postJson("/api/restaurant/orders/{$credit->json('data.id')}/revert-payment", ['reason' => 'Wrong customer'])
+            ->assertOk()->assertJsonPath('data.sale_id', null);
+        $this->assertEquals($balanceBefore, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
+        $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

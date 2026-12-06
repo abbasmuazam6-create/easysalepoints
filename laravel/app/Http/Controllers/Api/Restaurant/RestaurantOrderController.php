@@ -265,6 +265,51 @@ class RestaurantOrderController extends RestaurantBaseController
     }
 
     // ============================================================
+    // REVERT PAYMENT - a bill paid by mistake goes back to "open" (unpaid)
+    // Same permission as cancelling, needs a reason, always audited.
+    // Udhaar is taken off the khata and recipe stock is put back.
+    // ============================================================
+    public function revertPayment(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255']);
+        if ($v->fails()) return $this->fail('Please give a reason for reverting the payment.', 422, $v->errors());
+
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method', 'payment_reference', 'sale_id', 'paid_at']);
+
+        try {
+            DB::transaction(function () use ($order) {
+                $locked = Order::where('id', $order->id)->lockForUpdate()->first();
+                if ($locked->status !== 'paid') {
+                    throw new \RuntimeException('Only paid bills can be reverted (this one is ' . $locked->status . ').');
+                }
+                $this->reverseCredit($locked);
+                if (\Illuminate\Support\Facades\Schema::hasTable('inventory_movements')) {
+                    InventoryService::reverseReference($locked->shop_id, 'restaurant_order', $locked->id);
+                }
+                $locked->update([
+                    'status' => 'open',
+                    'paid_amount' => 0,
+                    'change_amount' => 0,
+                    'payment_method' => null,
+                    'payment_reference' => null,
+                    'sale_id' => null,
+                    'paid_by' => null,
+                    'paid_at' => null,
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+        $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason]);
+
+        return $this->ok($order->fresh(['items', 'user:id,name']), 'Payment reverted. The bill is open again.');
+    }
+
+    // ============================================================
     // CANCEL (void) - needs its own permission, always audited
     // ============================================================
     public function cancel(Request $request, $id)
