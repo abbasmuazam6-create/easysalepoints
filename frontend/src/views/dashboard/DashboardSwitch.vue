@@ -1,9 +1,12 @@
 <template>
-  <template v-if="isRestaurant">
-    <RestaurantDashboard v-bind="$attrs" />
-    <ReadyAlerts v-if="canSeeAlerts" />
-  </template>
-  <Dashboard v-else v-bind="$attrs" />
+  <!-- ONE root element: the layout hides inactive tabs with v-show, which only works on a single root -->
+  <div class="dashboard-switch">
+    <template v-if="isRestaurant">
+      <RestaurantDashboard v-bind="$attrs" />
+      <ReadyAlerts v-if="canSeeAlerts" />
+    </template>
+    <Dashboard v-else v-bind="$attrs" />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -31,3 +34,7 @@ const canSeeAlerts = computed(() => !!authStore.user);
 // The modern theme is switched OFF (owner prefers the original look). Make sure it is never left on.
 document.documentElement.classList.remove('theme-modern');
 </script>
+
+<style scoped>
+.dashboard-switch { height: 100%; }
+</style>
