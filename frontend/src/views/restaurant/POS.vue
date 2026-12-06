@@ -219,29 +219,30 @@
       <!-- Orders as cards -->
       <div v-if="runningTab === 'orders'">
         <div v-if="!runningShown.length" class="mp-empty">No running orders</div>
-        <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          <div v-for="o in runningShown" :key="o.id" class="rounded-2xl border p-3 flex flex-col gap-2"
+        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))">
+          <div v-for="o in runningShown" :key="o.id" class="min-w-0 overflow-hidden rounded-xl border p-3 flex flex-col gap-2"
                :class="o.kitchen_status === 'ready' ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-white'">
-            <div class="flex items-start justify-between">
-              <div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
                 <div class="text-xl font-black text-gray-900">#{{ o.token_label }}</div>
                 <div class="text-xs text-gray-500">{{ o.table_label ? 'Table ' + o.table_label : typeLabel(o.order_type) }}<span v-if="o.customer_name"> · {{ o.customer_name }}</span></div>
               </div>
-              <div class="text-right">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" :class="o.kitchen_status === 'ready' ? 'bg-green-600 text-white' : o.kitchen_status === 'served' ? 'bg-gray-200 text-gray-700' : 'bg-amber-100 text-amber-800'">
+              <div class="text-right shrink-0">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" :class="o.kitchen_status === 'ready' ? 'bg-green-600 text-white' : o.kitchen_status === 'served' ? 'bg-gray-200 text-gray-700' : 'bg-amber-100 text-amber-800'">
                   {{ o.kitchen_status === 'ready' ? 'Food ready' : o.kitchen_status === 'served' ? 'Served' : 'Cooking' }}
                 </span>
                 <div class="text-[11px] mt-1" :class="minutesAgo(o.created_at) >= 30 ? 'text-red-600 font-semibold' : 'text-gray-400'">{{ minutesAgo(o.created_at) }} min</div>
               </div>
             </div>
-            <div class="text-xs text-gray-600 leading-5 line-clamp-3">{{ o.items.map((i) => qtyTxt(i.quantity) + '× ' + i.name).join(', ') }}</div>
-            <div class="flex items-center justify-between pt-1 border-t border-gray-100">
-              <span class="text-base font-extrabold">{{ fmt(o.total) }}</span>
-              <div class="flex gap-1">
-                <button class="mp-btn mp-btn-ghost" title="Print bill for the table" @click="printTableBill(o)"><i class="fa-solid fa-print"></i></button>
-                <button class="mp-btn mp-btn-light" @click="openRunning(o)"><i class="fa-solid fa-plus"></i> Add items</button>
-                <button class="mp-btn mp-btn-primary" @click="payRunning(o)">Pay</button>
-              </div>
+            <div class="text-xs text-gray-600 leading-5 line-clamp-2 min-h-[2.5rem] break-words">{{ o.items.map((i) => qtyTxt(i.quantity) + '× ' + i.name).join(', ') }}</div>
+            <div class="flex items-center justify-between pt-2 border-t border-gray-100">
+              <span class="text-xs text-gray-500">{{ o.items.length }} item(s)</span>
+              <span class="text-lg font-extrabold text-gray-900">{{ fmt(o.total) }}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button class="mp-btn mp-btn-ghost justify-center" title="Print bill for the table" @click="printTableBill(o)"><i class="fa-solid fa-print"></i> Bill</button>
+              <button class="mp-btn mp-btn-light justify-center" @click="openRunning(o)"><i class="fa-solid fa-plus"></i> Add</button>
+              <button class="mp-btn mp-btn-primary justify-center" @click="payRunning(o)"><i class="fa-solid fa-money-bill-wave"></i> Pay</button>
             </div>
           </div>
         </div>
@@ -250,7 +251,7 @@
       <!-- Tables view -->
       <div v-else>
         <div v-if="!(settings?.tables || []).length" class="mp-hint">No tables yet. Add them in Settings › Restaurant › Order types &amp; tables.</div>
-        <div class="grid gap-3 grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
+        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(130px, 1fr))">
           <button v-for="t in settings?.tables || []" :key="t"
                   class="rounded-2xl border-2 p-3 text-left transition hover:shadow-md"
                   :class="tableOrder(t) ? (tableOrder(t)!.kitchen_status === 'ready' ? 'border-green-400 bg-green-50' : 'border-amber-300 bg-amber-50') : 'border-dashed border-gray-300 bg-white'"

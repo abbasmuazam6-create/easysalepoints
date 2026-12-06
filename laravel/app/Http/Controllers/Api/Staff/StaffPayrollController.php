@@ -89,16 +89,19 @@ class StaffPayrollController extends StaffBaseController
         $settings = StaffSettings::get($shop->id);
         $periodEnd = Carbon::createFromFormat('Y-m-d', $period . '-01')->endOfMonth();
 
-        $members = StaffMember::where('shop_id', $shop->id)->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('joining_date')->orWhereDate('joining_date', '<=', $periodEnd->toDateString()))
+        $active = StaffMember::where('shop_id', $shop->id)->where('is_active', true)
             ->when($request->staff_member_ids, fn ($q) => $q->whereIn('id', $request->staff_member_ids))
             ->get();
+        // Staff who joined after this month have no salary for it
+        $members = $active->filter(fn ($m) => !$m->joining_date || $m->joining_date->lte($periodEnd));
+        $joinedLater = $active->count() - $members->count();
 
         $created = 0;
-        DB::transaction(function () use ($members, $period, $settings, $shop, $request, &$created) {
+        $existing = 0;
+        DB::transaction(function () use ($members, $period, $settings, $shop, $request, &$created, &$existing) {
             foreach ($members as $m) {
                 $exists = StaffPayslip::where('staff_member_id', $m->id)->where('period', $period)->lockForUpdate()->exists();
-                if ($exists) continue; // never generate twice
+                if ($exists) { $existing++; continue; } // never generate twice
 
                 $slip = StaffPayslip::create([
                     'shop_id' => $shop->id,
@@ -112,7 +115,21 @@ class StaffPayrollController extends StaffBaseController
             }
         });
 
-        return $this->ok(['created' => $created], $created ? "{$created} salary slip(s) generated" : 'All salary slips for this month already exist');
+        $month = $periodEnd->format('F Y');
+        if ($active->isEmpty()) {
+            $msg = 'No active staff. Add staff in Staff List first.';
+        } elseif ($created) {
+            $msg = "{$created} salary slip(s) generated for {$month}";
+        } elseif ($existing) {
+            $msg = "Salary slips for {$month} already exist ({$existing}).";
+        } else {
+            $msg = "No slips made: all {$joinedLater} staff joined after {$month}. Choose their joining month instead.";
+        }
+        if ($created && $joinedLater) {
+            $msg .= " ({$joinedLater} joined after {$month}, skipped)";
+        }
+
+        return $this->ok(['created' => $created, 'existing' => $existing, 'joined_later' => $joinedLater], $msg);
     }
 
     /** Change bonus / other deduction / notes and recalculate (only before any payment). */

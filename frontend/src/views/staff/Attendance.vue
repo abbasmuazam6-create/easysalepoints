@@ -46,14 +46,14 @@
             <span class="att-state">{{ stateLabel(r.status) }}</span>
           </div>
           <div class="att-btns">
-            <button v-for="s in ATTENDANCE_STATUSES" :key="s.key" class="att-btn" :class="[s.key, { on: r.status === s.key }]" :disabled="r.saving" @click="mark(r, r.status === s.key ? null : s.key)">
-              {{ s.label }}
+            <button v-for="s in ATTENDANCE_STATUSES" :key="s.key" class="att-btn" :class="[s.key, { on: r.status === s.key }]" :title="s.label" :disabled="r.saving" @click="mark(r, r.status === s.key ? null : s.key)">
+              {{ shortLabel[s.key] }}
             </button>
           </div>
           <div class="att-times">
-            <label>In <input v-model="r.check_in" type="time" class="mp-input" @change="save(r)" /></label>
-            <label>Out <input v-model="r.check_out" type="time" class="mp-input" @change="save(r)" /></label>
-            <input v-model="r.notes" class="mp-input" placeholder="Note" style="flex: 1; min-width: 80px" @change="save(r)" />
+            <label class="att-field"><span>Check-in</span><input v-model="r.check_in" type="time" class="mp-input" @change="save(r)" /></label>
+            <label class="att-field"><span>Check-out</span><input v-model="r.check_out" type="time" class="mp-input" @change="save(r)" /></label>
+            <label class="att-field att-note"><span>Note</span><input v-model="r.notes" class="mp-input" placeholder="Optional" @change="save(r)" /></label>
           </div>
         </div>
       </div>
@@ -112,6 +112,7 @@ const loading = ref(false);
 const saving = ref(false);
 const settingsUnmarked = ref('present');
 
+const shortLabel: Record<string, string> = { present: 'Present', absent: 'Absent', half_day: 'Half', leave: 'Leave', off: 'Off' };
 const initials = (n: string) => n.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const statusShort = (k: string) => ATTENDANCE_STATUSES.find((s) => s.key === k)?.short || '?';
 const stateLabel = (k?: string | null) => (k ? ATTENDANCE_STATUSES.find((s) => s.key === k)?.label : 'Not marked');
@@ -220,29 +221,31 @@ onMounted(loadDay);
 </script>
 
 <style scoped>
-.att-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
-.att-card { background: #fff; border: 1px solid #e5e7eb; border-left: 5px solid #d1d5db; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.att-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; align-items: stretch; }
+.att-card { box-sizing: border-box; min-width: 0; overflow: hidden; background: #fff; border: 1px solid #e5e7eb; border-left: 5px solid #d1d5db; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
 .att-card.st-present { border-left-color: #10b981; }
 .att-card.st-absent { border-left-color: #ef4444; }
 .att-card.st-half_day { border-left-color: #f59e0b; }
 .att-card.st-leave { border-left-color: #3b82f6; }
 .att-card.st-off { border-left-color: #9ca3af; }
-.att-head { display: flex; align-items: center; gap: 8px; }
-.att-avatar { width: 34px; height: 34px; border-radius: 999px; background: #ecfdf5; color: #065f46; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.att-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.att-avatar { width: 36px; height: 36px; border-radius: 999px; background: #ecfdf5; color: #065f46; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .att-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.att-state { font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase; }
-.st-present .att-state { color: #047857; } .st-absent .att-state { color: #b91c1c; } .st-half_day .att-state { color: #b45309; } .st-leave .att-state { color: #1d4ed8; }
-.att-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.att-btn { padding: 7px 0; border-radius: 6px; border: 1px solid #e5e7eb; background: #fff; color: #4b5563; font-size: 11px; font-weight: 700; cursor: pointer; }
+.att-state { flex-shrink: 0; font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase; background: #f3f4f6; padding: 2px 8px; border-radius: 999px; }
+.st-present .att-state { color: #047857; background: #d1fae5; } .st-absent .att-state { color: #b91c1c; background: #fee2e2; }
+.st-half_day .att-state { color: #b45309; background: #fef3c7; } .st-leave .att-state { color: #1d4ed8; background: #dbeafe; }
+.att-btns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.att-btn { min-width: 0; padding: 8px 0; border-radius: 6px; border: 1px solid #e5e7eb; background: #fff; color: #4b5563; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .att-btn:hover { background: #f9fafb; }
 .att-btn.on.present { background: #10b981; border-color: #10b981; color: #fff; }
 .att-btn.on.absent { background: #ef4444; border-color: #ef4444; color: #fff; }
 .att-btn.on.half_day { background: #f59e0b; border-color: #f59e0b; color: #fff; }
 .att-btn.on.leave { background: #3b82f6; border-color: #3b82f6; color: #fff; }
 .att-btn.on.off { background: #6b7280; border-color: #6b7280; color: #fff; }
-.att-times { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #6b7280; }
-.att-times label { display: flex; align-items: center; gap: 4px; }
-.att-times .mp-input { height: 26px; }
+.att-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.att-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 10px; color: #6b7280; font-weight: 600; }
+.att-field .mp-input { width: 100%; min-width: 0; height: 28px; box-sizing: border-box; }
+.att-note { grid-column: span 2 / span 2; }
 .grid { border-collapse: collapse; font-size: 11px; width: 100%; }
 .grid th { background: #f9fafb; color: #6b7280; padding: 6px 2px; font-weight: 600; position: sticky; top: 0; z-index: 1; }
 .grid td { text-align: center; padding: 3px 1px; border-top: 1px solid #f3f4f6; }

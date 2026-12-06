@@ -210,7 +210,7 @@ const advanceColumns = [
 ];
 
 const tab = ref('payroll');
-const period = ref(monthIso(-1)); // salaries are normally made after the month ends
+const period = ref(monthIso()); // current month; pick an earlier month to pay past salaries
 const slips = ref<Payslip[]>([]);
 const notGenerated = ref(0);
 const advances = ref<any[]>([]);
@@ -266,7 +266,8 @@ async function loadSlips() {
 async function generate() {
   busy.value = true;
   try {
-    showToast((await staffApi.generate(period.value)).data.message, 'success');
+    const res = (await staffApi.generate(period.value)).data;
+    showToast(res.message, res.data?.created ? 'success' : 'warning', 6000);
     loadSlips();
   } catch (e) {
     showToast(apiError(e), 'error');
