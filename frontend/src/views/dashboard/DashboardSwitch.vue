@@ -1,18 +1,19 @@
 <template>
-  <RestaurantDashboard v-if="isRestaurant" v-bind="$attrs" />
-  <ReadyAlerts v-if="isRestaurant && canSeeAlerts" />
+  <template v-if="isRestaurant">
+    <RestaurantDashboard v-bind="$attrs" />
+    <ReadyAlerts v-if="canSeeAlerts" />
+  </template>
   <Dashboard v-else v-bind="$attrs" />
 </template>
 
 <script setup lang="ts">
 /**
  * Picks the dashboard for the selected shop. Restaurant shops get the restaurant
- * dashboard and the modern theme; every other shop type gets the existing
- * Dashboard and look, unchanged. (This component is always mounted: the
+ * dashboard (and food-ready alerts); every other shop type gets the existing
+ * Dashboard, unchanged. (This component is always mounted: the
  * dashboard tab is never closed.)
  */
-import '@/styles/theme-modern.css';
-import { computed, watch, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import Dashboard from '@/views/dashboard/Dashboard.vue';
 import RestaurantDashboard from '@/views/restaurant/Dashboard.vue';
 import ReadyAlerts from '@/components/restaurant/ReadyAlerts.vue';
@@ -27,6 +28,6 @@ const isRestaurant = computed(() => shopStore.currentShopType === 'restaurant');
 const authStore = useAuthStore();
 const canSeeAlerts = computed(() => !!authStore.user);
 
-watch(isRestaurant, (v) => document.documentElement.classList.toggle('theme-modern', v), { immediate: true });
-onUnmounted(() => document.documentElement.classList.remove('theme-modern'));
+// The modern theme is switched OFF (owner prefers the original look). Make sure it is never left on.
+document.documentElement.classList.remove('theme-modern');
 </script>
