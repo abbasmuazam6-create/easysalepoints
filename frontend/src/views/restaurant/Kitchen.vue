@@ -1,5 +1,5 @@
 <template>
-  <div class="p-4 space-y-4 bg-gray-900 min-h-[calc(100vh-7rem)]">
+  <div ref="rootEl" class="p-4 space-y-4 bg-gray-900 min-h-[calc(100vh-7rem)]">
     <div class="flex items-center justify-between text-white">
       <div>
         <h2 class="text-xl font-bold"><i class="fa-solid fa-fire-burner mr-2 text-orange-400"></i>Kitchen orders</h2>
@@ -68,10 +68,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { restaurantApi, apiError, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
+import { isOnScreen } from '@/composables/usePermissions';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
 const orders = ref<RestaurantOrder[]>([]);
+const rootEl = ref<HTMLElement | null>(null);
 const showReady = ref(true);
 const now = ref(Date.now());
 let timer: number | undefined;
@@ -109,7 +111,7 @@ async function setStatus(o: RestaurantOrder, status: 'ready' | 'served') {
 
 onMounted(() => {
   load();
-  timer = window.setInterval(load, 15000);
+  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 15000);
   clock = window.setInterval(() => (now.value = Date.now()), 30000);
 });
 onUnmounted(() => {

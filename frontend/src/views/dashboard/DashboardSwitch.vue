@@ -21,15 +21,16 @@ import Dashboard from '@/views/dashboard/Dashboard.vue';
 import RestaurantDashboard from '@/views/restaurant/Dashboard.vue';
 import ReadyAlerts from '@/components/restaurant/ReadyAlerts.vue';
 import { useAuthStore } from '@/stores/auth';
+import { usePermissions } from '@/composables/usePermissions';
 import { useShopStore } from '@/stores/shop';
 
 defineOptions({ inheritAttrs: false });
 const shopStore = useShopStore();
 const isRestaurant = computed(() => shopStore.currentShopType === 'restaurant');
-// "Food ready" alerts: the server only answers users with POS access (cashier / admin);
-// for anyone else the feed is refused and the alerts stay silent.
+// "Food ready" alerts only for users who take orders / payments (cashier, manager, admin)
 const authStore = useAuthStore();
-const canSeeAlerts = computed(() => !!authStore.user);
+const { can } = usePermissions();
+const canSeeAlerts = computed(() => !!authStore.user && can('restaurant-pos.view'));
 
 // The modern theme is switched OFF (owner prefers the original look). Make sure it is never left on.
 document.documentElement.classList.remove('theme-modern');

@@ -66,6 +66,7 @@ sessionStorage.removeItem('assignedShopIds');
                 user.value = response.data.data;
                 isAuthenticated.value = true;
                 checked.value = true;
+                startPermissionRefresh();
 
                 // ✅ Check roles
                 const isSA = user.value?.roles?.includes('super_admin') || false;
@@ -114,6 +115,7 @@ sessionStorage.removeItem('assignedShopIds');
                 user.value = response.data.data.user;
                 isAuthenticated.value = true;
                 checked.value = true;
+                startPermissionRefresh();
 
                 // ✅ Check roles
                 const isSA = user.value?.roles?.includes('super_admin') || false;
@@ -154,7 +156,52 @@ sessionStorage.removeItem('assignedShopIds');
         }
     }
 
+    // ============================================================
+    // ✅ Keep roles / permissions fresh without logging out.
+    // An admin may change a role's permissions at any time; the sidebar,
+    // dashboard and buttons follow the user object, so reloading it is enough.
+    // ============================================================
+    let refreshTimer: ReturnType<typeof setInterval> | null = null;
+    let refreshing = false;
+
+    async function refreshUser() {
+        if (!token.value || refreshing) return;
+        refreshing = true;
+        try {
+            const response = await authApi.getUser();
+            if (response.data?.success) {
+                user.value = response.data.data;
+                sessionStorage.setItem('isSuperAdmin', String(user.value?.roles?.includes('super_admin') || false));
+                sessionStorage.setItem('isExecutive', String(user.value?.roles?.includes('executive') || false));
+                sessionStorage.setItem('assignedShopIds', JSON.stringify(user.value?.assigned_shop_ids || []));
+            }
+        } catch (error: any) {
+            if (error.response?.status === 401) logout();
+        } finally {
+            refreshing = false;
+        }
+    }
+
+    function onVisible() {
+        if (document.visibilityState === 'visible') refreshUser();
+    }
+
+    function startPermissionRefresh() {
+        if (refreshTimer) return;
+        refreshTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') refreshUser();
+        }, 120000);
+        document.addEventListener('visibilitychange', onVisible);
+    }
+
+    function stopPermissionRefresh() {
+        if (refreshTimer) clearInterval(refreshTimer);
+        refreshTimer = null;
+        document.removeEventListener('visibilitychange', onVisible);
+    }
+
     function logout() {
+        stopPermissionRefresh();
         token.value = null;
         sessionStorage.removeItem('token');
         sessionStorage.removeItem('currentShopId');
@@ -178,6 +225,7 @@ sessionStorage.removeItem('assignedShopIds');
         canSeeAdminPanel,
         assignedShopIds,
         hasRole,
+        refreshUser,
         canAccessShop,
         checkAuth,
         login,

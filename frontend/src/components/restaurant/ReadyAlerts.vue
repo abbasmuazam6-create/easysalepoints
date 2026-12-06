@@ -62,6 +62,7 @@ function chime() {
 }
 
 async function poll() {
+  if (document.visibilityState !== 'visible') return;
   try {
     const d = (await restaurantApi.getReadyFeed(since)).data.data;
     const fresh = (d.ready as ReadyRow[]).filter((r) => !alerts.value.some((a) => a.id === r.id));
@@ -70,8 +71,12 @@ async function poll() {
       alerts.value = [...alerts.value, ...fresh].slice(-6);
       chime();
     }
-  } catch {
-    /* no POS permission or offline: stay silent */
+  } catch (e: any) {
+    // No permission: stop asking. Offline / other errors: try again next round.
+    if (e?.response?.status === 403 && timer) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
   }
 }
 

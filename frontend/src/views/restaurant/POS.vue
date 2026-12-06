@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full min-h-[calc(100vh-7rem)] gap-3 p-3 bg-gray-50">
+  <div ref="rootEl" class="flex h-full min-h-[calc(100vh-7rem)] gap-3 p-3 bg-gray-50">
     <!-- ======================= LEFT: MENU ======================= -->
     <section class="flex-1 flex flex-col min-w-0 bg-white rounded-xl border border-gray-200">
       <div class="p-3 border-b border-gray-100 flex flex-wrap items-center gap-2">
@@ -360,6 +360,7 @@ import type { MenuCategory, MenuItem, RestaurantOrder, OrderPayload } from '@/ap
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printKot, printKotAndReceipt, printReceipt } from '@/utils/restaurantPrint';
 import AppModal from '@/components/common/AppModal.vue';
+import { isOnScreen } from '@/composables/usePermissions';
 import '@/styles/module-pages.css';
 import { useToastStore } from '@/stores/toast';
 
@@ -413,6 +414,7 @@ const newCustomerPhone = ref('');
 let customerTimer: number | undefined;
 
 let refreshTimer: number | undefined;
+const rootEl = ref<HTMLElement | null>(null);
 
 // Running orders panel
 const showRunning = ref(false);
@@ -760,7 +762,7 @@ onMounted(async () => {
   kotCopies.value = settings.value?.kot_copies ?? 1;
   receiptCopies.value = settings.value?.receipt_copies ?? 1;
   await Promise.all([loadMenu(), loadOpenOrders()]);
-  refreshTimer = window.setInterval(loadOpenOrders, 30000);
+  refreshTimer = window.setInterval(() => isOnScreen(rootEl.value) && loadOpenOrders(), 30000);
 });
 
 onUnmounted(() => {

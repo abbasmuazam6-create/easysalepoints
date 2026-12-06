@@ -167,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
 import { ref, onMounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useToastStore } from '@/stores/toast';
@@ -364,6 +365,8 @@ async function saveRole() {
 
     await api.put(`/admin/roles/${roleId.value}`, data);
     showToast('Role updated successfully!', 'success');
+    // Apply the new permissions to this screen at once (other users get them within 2 minutes)
+    useAuthStore().refreshUser();
     await loadData();
   } catch (error: any) {
     const message = error.response?.data?.message || error.message || 'Failed to save role';

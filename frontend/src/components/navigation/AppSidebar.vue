@@ -116,6 +116,7 @@ import api from '@/api';
 // ============================================================
 import Dashboard from '@/views/dashboard/Dashboard.vue';
 import DashboardSwitch from '@/views/dashboard/DashboardSwitch.vue';
+import { usePermissions } from '@/composables/usePermissions';
 import POS from '@/views/sales/POS.vue';
 import ProductsList from '@/views/products/List.vue';
 import DamagedItems from '@/views/products/Damaged.vue';
@@ -184,6 +185,7 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const { can } = usePermissions();
 const shopStore = useShopStore();
 const tabStore = useTabStore();
 const toastStore = useToastStore();
@@ -538,22 +540,7 @@ const filteredMenuItems = computed(() => {
 
 function hasPermissionForMenuItem(menuId: string): boolean {
     if (authStore.isSuperAdmin) return true;
-    
-    const user = authStore.user;
-    if (!user) return false;
-    
-    const currentShopId = shopStore.currentShopId;
-    if (!currentShopId) return false;
-    
-    const shopAssignment = user.shop_assignments?.find(
-        (assignment: any) => assignment.shop_id === currentShopId
-    );
-    
-    if (!shopAssignment) return false;
-    
-    const permissions = shopAssignment.role?.permissions;
-    if (!permissions) return false;
-    
+
     const permissionMap: Record<string, string> = {
         'dashboard': 'dashboard.view',
         'pos': 'sales.view',
@@ -597,9 +584,10 @@ function hasPermissionForMenuItem(menuId: string): boolean {
     
     const requiredPermission = permissionMap[menuId];
     if (!requiredPermission) return false;
-    
-    const permissionSlugs = permissions.map((p: any) => p.slug);
-    return permissionSlugs.includes(requiredPermission);
+
+    // Same check as everywhere else (role of the user in the selected shop);
+    // updates by itself when the user's permissions are refreshed.
+    return can(requiredPermission);
 }
 // ============================================================
 // USER INITIALS

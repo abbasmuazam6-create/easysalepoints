@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-page mp-scroll db">
+  <div ref="rootEl" class="mp-page mp-scroll db">
     <!-- ============ HERO ============ -->
     <div class="hero">
       <div class="hero-text">
@@ -119,9 +119,9 @@
         </div>
       </template>
 
-      <!-- ============ EVERYONE: live floor ============ -->
+      <!-- ============ LIVE FLOOR (by role) ============ -->
       <div class="row-2">
-        <div class="panel">
+        <div v-if="canSeeOrders" class="panel">
           <div class="panel-title">🍛 Running orders <span class="mp-muted">({{ d.running.count }})</span></div>
           <div v-if="!d.running.orders.length" class="mp-muted">No unpaid orders right now</div>
           <div class="chips">
@@ -132,7 +132,7 @@
             </div>
           </div>
         </div>
-        <div class="panel">
+        <div v-if="canSeeKitchen" class="panel">
           <div class="panel-title">👨‍🍳 Kitchen right now</div>
           <div class="kitchen">
             <div class="k-box k-wait"><div class="k-num">{{ d.kitchen.pending }}</div><div>cooking</div></div>
@@ -158,6 +158,7 @@ import { useShopStore } from '@/stores/shop';
 import { useTabStore } from '@/stores/tabs';
 import { useToastStore } from '@/stores/toast';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
+import { usePermissions, isOnScreen } from '@/composables/usePermissions';
 import RestaurantPOS from '@/views/restaurant/POS.vue';
 import RestaurantOrders from '@/views/restaurant/Orders.vue';
 import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
@@ -172,6 +173,10 @@ const tabStore = useTabStore();
 const router = useRouter();
 
 const d = ref<any | null>(null);
+const rootEl = ref<HTMLElement | null>(null);
+const { can, canAny } = usePermissions();
+const canSeeOrders = computed(() => canAny(['restaurant-pos.view', 'restaurant-orders.view']));
+const canSeeKitchen = computed(() => canAny(['restaurant-kitchen.view', 'restaurant-pos.view']));
 const loading = ref(false);
 let timer: number | undefined;
 
@@ -211,11 +216,12 @@ const attention = computed(() => {
   const x = d.value;
   if (!x) return [];
   const list: Array<{ icon: string; text: string; tone: string; action?: any }> = [];
-  if (x.kitchen.ready) list.push({ icon: '🔔', text: `${x.kitchen.ready} order(s) ready — serve them now`, tone: 'good', action: quickActions.value[0] });
+  const qa = (id: string) => quickActions.value.find((q: any) => q.id === id);
+  if (x.kitchen.ready) list.push({ icon: '🔔', text: `${x.kitchen.ready} order(s) ready — serve them now`, tone: 'good', action: qa('rest-pos') });
   const late = (x.running.orders || []).filter((o: any) => minutesAgo(o.created_at) >= 30).length;
-  if (late) list.push({ icon: '⏰', text: `${late} order(s) waiting over 30 minutes`, tone: 'warn', action: quickActions.value[1] });
-  if (x.low_stock?.length) list.push({ icon: '📦', text: `${x.low_stock.length} stock item(s) running low — buy soon`, tone: 'warn', action: quickActions.value.find((q: any) => q.id === 'inv-stock-in') });
-  if (x.money?.udhaar_outstanding > 0) list.push({ icon: '📒', text: `${fmt(x.money.udhaar_outstanding)} udhaar to collect`, tone: 'info', action: quickActions.value[1] });
+  if (late) list.push({ icon: '⏰', text: `${late} order(s) waiting over 30 minutes`, tone: 'warn', action: qa('rest-orders') });
+  if (x.low_stock?.length) list.push({ icon: '📦', text: `${x.low_stock.length} stock item(s) running low — buy soon`, tone: 'warn', action: qa('inv-stock-in') });
+  if (x.money?.udhaar_outstanding > 0) list.push({ icon: '📒', text: `${fmt(x.money.udhaar_outstanding)} udhaar to collect`, tone: 'info', action: qa('rest-orders') });
   return list;
 });
 const moneySegments = computed(() => {
@@ -233,16 +239,15 @@ const moneySegments = computed(() => {
 const staffPct = computed(() => (d.value?.staff?.active ? Math.round((d.value.staff.present / d.value.staff.active) * 100) : 0));
 
 const quickActions = computed(() => {
-  const list: any[] = [
-    { id: 'rest-pos', label: 'New order', icon: 'fa-solid fa-plus', path: '/dashboard/restaurant/pos', component: RestaurantPOS, primary: true },
-    { id: 'rest-orders', label: 'Orders', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: RestaurantOrders },
-    { id: 'rest-kitchen', label: 'Kitchen', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: RestaurantKitchen },
+  // Each button only for users whose role allows that screen
+  const all: any[] = [
+    { id: 'rest-pos', perm: 'restaurant-pos.view', label: 'New order', tabLabel: 'POS', icon: 'fa-solid fa-plus', path: '/dashboard/restaurant/pos', component: RestaurantPOS, primary: true },
+    { id: 'rest-orders', perm: 'restaurant-orders.view', label: 'Orders', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: RestaurantOrders },
+    { id: 'rest-kitchen', perm: 'restaurant-kitchen.view', label: 'Kitchen', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: RestaurantKitchen },
+    { id: 'inv-stock-in', perm: 'inventory-stock-in.create', label: 'Stock-in', tabLabel: 'Purchases', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: InventoryStockIn },
+    { id: 'rest-business', perm: 'restaurant-reports.view', label: 'Business report', tabLabel: 'Business Report', icon: 'fa-solid fa-briefcase', path: '/dashboard/restaurant/business-report', component: RestaurantBusinessReport },
   ];
-  if (d.value?.can_see_money) {
-    list.push({ id: 'inv-stock-in', label: 'Stock-in', tabLabel: 'Stock-In', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: InventoryStockIn });
-    list.push({ id: 'rest-business', label: 'Business report', tabLabel: 'Business Report', icon: 'fa-solid fa-briefcase', path: '/dashboard/restaurant/business-report', component: RestaurantBusinessReport });
-  }
-  return list;
+  return all.filter((a) => can(a.perm));
 });
 
 function open(a: any) {
@@ -264,7 +269,7 @@ async function load() {
 onMounted(async () => {
   loadSettings().catch(() => {});
   await load();
-  timer = window.setInterval(load, 60000);
+  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 60000);
 });
 onUnmounted(() => timer && window.clearInterval(timer));
 </script>
