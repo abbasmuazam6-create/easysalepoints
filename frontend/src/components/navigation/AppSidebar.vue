@@ -43,9 +43,11 @@
       @click="handleMenuClick(item)"
       class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-150"
       :class="[
-        activeParent === item.id || activeTabId === item.id
-          ? 'bg-white/15 text-white font-semibold border-l-[3px] border-emerald-300'
-          : 'text-emerald-50/90 hover:bg-white/10 hover:text-white border-l-[3px] border-transparent'
+        item.children?.length && !collapsed && activeParent === item.id
+          ? 'bg-black/20 text-emerald-200 font-semibold border-l-[3px] border-transparent'
+          : activeParent === item.id || activeTabId === item.id
+            ? 'bg-white/15 text-white font-semibold border-l-[3px] border-emerald-300'
+            : 'text-emerald-50/90 hover:bg-white/10 hover:text-white border-l-[3px] border-transparent'
       ]"
     >
       <!-- Icon stays at full w-5 scale -->
@@ -64,13 +66,13 @@
       />
     </button>
     <!-- Expanded sidebar: sub-items shown inline under their group -->
-    <div v-if="item && !collapsed && activeParent === item.id && item.children?.length" class="bg-black/10 py-0.5">
+    <div v-if="item && !collapsed && activeParent === item.id && item.children?.length" class="bg-black/20 pb-1.5">
       <button
         v-for="child in item.children"
         :key="child.id"
         @click="openTab(child)"
-        class="w-full flex items-center gap-2.5 pl-8 pr-3 py-1.5 text-left text-[11px] transition-colors"
-        :class="activeTabId === child.id ? 'text-white font-semibold bg-white/10' : 'text-emerald-100/80 hover:text-white hover:bg-white/5'"
+        class="relative w-[calc(100%-1.75rem)] ml-6 flex items-center gap-2 border-l border-emerald-500/40 pl-3 pr-2 py-1.5 text-left text-[11px] transition-colors rounded-r-md"
+        :class="activeTabId === child.id ? 'text-white font-semibold bg-emerald-500/25 border-l-2 border-emerald-300' : 'text-emerald-100/75 hover:text-white hover:bg-white/5'"
       >
         <font-awesome-icon :icon="child.icon || 'fa-solid fa-circle'" class="w-3.5 text-center text-[10px] shrink-0" />
         <span class="truncate">{{ child.label }}</span>
@@ -661,6 +663,11 @@ function goToAdmin() {
 
 function handleMenuClick(item: any) {
   if (item.children && item.children.length > 0) {
+    // Open sidebar: a group only expands / collapses, it never opens a page by itself
+    if (!collapsed.value) {
+      activeParent.value = activeParent.value === item.id ? null : item.id;
+      return;
+    }
     if (activeParent.value === item.id) {
       activeParent.value = null;
     } else {

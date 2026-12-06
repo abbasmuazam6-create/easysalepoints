@@ -9,7 +9,7 @@
             <h3>Welcome to {{ SITE.name }}</h3>
             <p>{{ SITE.tagline }}.</p>
             <ul>
-              <li><i class="fa-solid fa-utensils"></i> Restaurant POS &amp; kitchen</li>
+              <li><i class="fa-solid fa-cash-register"></i> Fast billing &amp; printing</li>
               <li><i class="fa-solid fa-boxes-stacked"></i> Stock, purchases &amp; khata</li>
               <li><i class="fa-solid fa-chart-line"></i> Reports &amp; day-end cash</li>
             </ul>

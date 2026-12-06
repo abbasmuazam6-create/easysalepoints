@@ -105,6 +105,7 @@ const links = [
   { label: 'Business types', hash: '#types' },
   { label: 'Features', hash: '#features' },
   { label: 'Mobile apps', hash: '#apps' },
+  { label: 'Pricing', hash: '#pricing' },
   { label: 'FAQ', hash: '#faq' },
 ];
 </script>

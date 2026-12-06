@@ -11,6 +11,9 @@
         <button v-for="a in quickActions" :key="a.id" class="qa" :class="{ 'qa-main': a.primary }" @click="open(a)">
           <font-awesome-icon :icon="a.icon" /><span>{{ a.label }}</span>
         </button>
+        <button class="qa qa-refresh" :disabled="loading" title="Refresh" @click="load">
+          <font-awesome-icon icon="fa-solid fa-rotate" :class="{ 'fa-spin': loading }" /><span>{{ loading ? 'Refreshing…' : 'Refresh' }}</span>
+        </button>
       </div>
     </div>
 
@@ -287,6 +290,9 @@ onUnmounted(() => timer && window.clearInterval(timer));
 .qa:hover { background: #dcfce7; }
 .qa-main { background: #059669; color: #fff; border-color: #059669; }
 .qa-main:hover { background: #047857; }
+.qa-refresh { background: #fff; border-color: #d1d5db; color: #374151; }
+.qa-refresh:hover { background: #f9fafb; }
+.qa:disabled { opacity: .6; cursor: default; }
 .attention { display: flex; flex-wrap: wrap; gap: 6px; }
 .att-item { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid; }
 .att-item.good { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
