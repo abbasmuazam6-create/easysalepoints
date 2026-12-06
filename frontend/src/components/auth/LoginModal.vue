@@ -1,45 +1,60 @@
 <template>
-  <div v-if="show" class="modal-overlay" @click.self="close">
-    <div class="modal-content">
-      <button class="modal-close" @click="close">×</button>
-      
-      <div class="modal-header">
-        <h4>LOGIN</h4>
+  <Teleport to="body">
+    <Transition name="lm">
+      <div v-if="show" class="lm-overlay" @click.self="close">
+        <div class="lm-card" role="dialog" aria-modal="true" aria-labelledby="lm-title">
+          <!-- Brand side -->
+          <div class="lm-brand">
+            <img src="/logo.png" :alt="SITE.name" class="lm-logo" />
+            <h3>Welcome to {{ SITE.name }}</h3>
+            <p>{{ SITE.tagline }}.</p>
+            <ul>
+              <li><i class="fa-solid fa-utensils"></i> Restaurant POS &amp; kitchen</li>
+              <li><i class="fa-solid fa-boxes-stacked"></i> Stock, purchases &amp; khata</li>
+              <li><i class="fa-solid fa-chart-line"></i> Reports &amp; day-end cash</li>
+            </ul>
+          </div>
+
+          <!-- Form side -->
+          <div class="lm-form">
+            <button class="lm-close" aria-label="Close" @click="close"><i class="fa-solid fa-xmark"></i></button>
+            <h4 id="lm-title">Sign in</h4>
+            <p class="lm-sub">Use the email and password from your shop admin.</p>
+
+            <form @submit.prevent="handleLogin">
+              <label class="lm-label" for="lm-email">Email address</label>
+              <div class="lm-input">
+                <i class="fa-regular fa-envelope"></i>
+                <input id="lm-email" v-model="form.email" type="email" placeholder="you@business.com" autocomplete="username" required />
+              </div>
+
+              <label class="lm-label" for="lm-pass">Password</label>
+              <div class="lm-input">
+                <i class="fa-solid fa-lock"></i>
+                <input id="lm-pass" v-model="form.password" :type="showPassword ? 'text' : 'password'" placeholder="Your password" autocomplete="current-password" required />
+                <button type="button" class="lm-eye" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">
+                  <i class="fa-regular" :class="showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                </button>
+              </div>
+
+              <div v-if="error" class="lm-error"><i class="fa-solid fa-circle-exclamation"></i> {{ error }}</div>
+
+              <button type="submit" class="lm-submit" :disabled="loading">
+                <i v-if="loading" class="fa-solid fa-circle-notch fa-spin"></i>
+                {{ loading ? 'Signing in…' : 'Sign in' }}
+              </button>
+            </form>
+
+            <p class="lm-legal">
+              By signing in you agree to our
+              <RouterLink to="/terms" @click="close">Terms</RouterLink> and
+              <RouterLink to="/privacy" @click="close">Privacy Policy</RouterLink>.
+            </p>
+          </div>
+        </div>
       </div>
-      
-      <form @submit.prevent="handleLogin">
-        <div class="form-group">
-          <label>Email Address</label>
-          <input 
-            v-model="form.email" 
-            type="email" 
-            class="form-input" 
-            placeholder="Enter your email"
-            required 
-          />
-        </div>
-        
-        <div class="form-group">
-          <label>Password</label>
-          <input 
-            v-model="form.password" 
-            type="password" 
-            class="form-input" 
-            placeholder="Enter your password"
-            required 
-          />
-        </div>
-        
-        <div v-if="error" class="error-message">
-          {{ error }}
-        </div>
-        
-        <button type="submit" class="btn-login" :disabled="loading">
-          {{ loading ? 'Logging in...' : 'Login' }}
-        </button>
-      </form>
-    </div>
-  </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -47,6 +62,7 @@ import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
+import { SITE } from '@/config/site';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -67,6 +83,7 @@ const form = ref({
   password: '',
 });
 const loading = ref(false);
+const showPassword = ref(false);
 const error = ref('');
 
 function close() {
@@ -120,137 +137,39 @@ watch(() => props.show, (val) => {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 9999;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.modal-content {
-  background: white;
-  border-radius: 12px;
-  padding: 32px 32px 28px;
-  max-width: 400px;
-  width: 95%;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-  position: relative;
-}
-
-.modal-close {
-  position: absolute;
-  top: 12px;
-  right: 16px;
-  background: none;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-  color: #94a3b8;
-  transition: color 0.2s;
-  line-height: 1;
-}
-.modal-close:hover {
-  color: #ef4444;
-}
-
-.modal-header {
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-.modal-header h4 {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #0f172a;
-  letter-spacing: 0.02em;
-}
-
-.form-group {
-  margin-bottom: 18px;
-}
-
-.form-group label {
-  display: block;
-  font-size: 14px;
-  font-weight: 400;
-  font-family: 'Times New Roman', Times, serif;
-  color: #334155;
-  margin-bottom: 5px;
-  letter-spacing: 0.01em;
-}
-
-.form-input {
-  width: 100%;
-  padding: 9px 14px;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  transition: all 0.2s;
-  background: #fafbfc;
-  color: #0f172a;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: #059669;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.08);
-  background: white;
-}
-
-.form-input::placeholder {
-  color: #94a3b8;
-  font-size: 13px;
-}
-
-.error-message {
-  padding: 10px 14px;
-  background: #fef2f2;
-  color: #dc2626;
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  margin-bottom: 16px;
-  border: 1px solid #fecaca;
-}
-
-.btn-login {
-  width: 100%;
-  padding: 11px 24px;
-  background: linear-gradient(135deg, #059669, #10b981);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  transition: all 0.3s ease;
-  margin-top: 4px;
-  box-shadow: 0 4px 15px rgba(5, 150, 105, 0.3);
-}
-
-.btn-login:hover:not(:disabled) {
-  background: linear-gradient(135deg, #047857, #059669);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 25px rgba(5, 150, 105, 0.4);
-}
-
-.btn-login:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.btn-login:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
+.lm-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, .55); backdrop-filter: blur(4px); }
+.lm-card { display: grid; grid-template-columns: 1fr 1.15fr; width: 100%; max-width: 760px; overflow: hidden; border-radius: 20px; background: #fff; box-shadow: 0 30px 80px rgba(2, 44, 34, .35); }
+.lm-brand { position: relative; padding: 36px 30px; color: #ecfdf5; background: radial-gradient(circle at 20% 0%, #34d399 0%, transparent 45%), linear-gradient(160deg, #059669, #065f46); }
+.lm-logo { width: 46px; height: 46px; padding: 6px; border-radius: 14px; background: #fff; object-fit: contain; }
+.lm-brand h3 { margin: 22px 0 8px; font-size: 22px; font-weight: 900; line-height: 1.2; color: #fff; }
+.lm-brand p { font-size: 13px; line-height: 1.6; color: #d1fae5; }
+.lm-brand ul { margin-top: 26px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; font-weight: 600; }
+.lm-brand li i { width: 26px; height: 26px; margin-right: 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: rgba(255,255,255,.15); font-size: 12px; }
+.lm-form { position: relative; padding: 36px 32px 28px; }
+.lm-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 10px; color: #94a3b8; transition: .2s; }
+.lm-close:hover { background: #f1f5f9; color: #0f172a; }
+.lm-form h4 { font-size: 24px; font-weight: 900; color: #0f172a; letter-spacing: -.02em; }
+.lm-sub { margin: 4px 0 22px; font-size: 13px; color: #64748b; }
+.lm-label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #334155; }
+.lm-input { position: relative; display: flex; align-items: center; margin-bottom: 16px; border: 1.5px solid #e2e8f0; border-radius: 12px; background: #f8fafc; transition: .2s; }
+.lm-input:focus-within { border-color: #10b981; background: #fff; box-shadow: 0 0 0 4px rgba(16, 185, 129, .12); }
+.lm-input > i { padding-left: 14px; font-size: 14px; color: #94a3b8; }
+.lm-input input { flex: 1; min-width: 0; padding: 11px 12px; border: 0; outline: 0; background: transparent; font-size: 14px; color: #0f172a; }
+.lm-eye { padding: 0 14px; color: #94a3b8; }
+.lm-eye:hover { color: #059669; }
+.lm-error { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; font-size: 13px; color: #b91c1c; }
+.lm-submit { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 12px; background: #059669; font-size: 14px; font-weight: 800; color: #fff; box-shadow: 0 10px 24px rgba(5, 150, 105, .28); transition: .2s; }
+.lm-submit:hover:not(:disabled) { background: #047857; transform: translateY(-1px); }
+.lm-submit:disabled { opacity: .7; cursor: not-allowed; }
+.lm-legal { margin-top: 18px; font-size: 11.5px; line-height: 1.6; text-align: center; color: #94a3b8; }
+.lm-legal a { font-weight: 700; color: #059669; }
+.lm-enter-active, .lm-leave-active { transition: opacity .2s ease; }
+.lm-enter-active .lm-card, .lm-leave-active .lm-card { transition: transform .25s ease; }
+.lm-enter-from, .lm-leave-to { opacity: 0; }
+.lm-enter-from .lm-card, .lm-leave-to .lm-card { transform: translateY(14px) scale(.98); }
+@media (max-width: 640px) {
+  .lm-card { grid-template-columns: 1fr; max-width: 420px; }
+  .lm-brand { display: none; }
+  .lm-form { padding: 30px 22px 22px; }
 }
 </style>

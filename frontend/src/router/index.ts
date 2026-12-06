@@ -5,6 +5,11 @@ import { useTabStore } from '@/stores/tabs';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // Landing page section links (/#features) scroll smoothly under the fixed top bar
+  scrollBehavior(to) {
+    if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' };
+    return { top: 0 };
+  },
   routes: [
     // ============================================================
     // LANDING PAGE (Public)
@@ -14,6 +19,19 @@ const router = createRouter({
       name: 'Landing',
       component: () => import('@/views/Landing.vue'),
       meta: { guest: true },
+    },
+    // Public legal pages (open for everyone, signed in or not)
+    {
+      path: '/privacy',
+      name: 'Privacy',
+      component: () => import('@/views/Legal.vue'),
+      props: { page: 'privacy' },
+    },
+    {
+      path: '/terms',
+      name: 'Terms',
+      component: () => import('@/views/Legal.vue'),
+      props: { page: 'terms' },
     },
 
     // ============================================================

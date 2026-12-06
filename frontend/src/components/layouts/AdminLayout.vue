@@ -2,18 +2,18 @@
   <div class="flex h-screen bg-gray-50">
     <!-- Admin Sidebar -->
     <aside 
-      class="bg-gray-900 text-white flex flex-col transition-all duration-300"
+      class="bg-gradient-to-b from-slate-900 to-emerald-950 text-white flex flex-col transition-all duration-300 shrink-0"
       :class="sidebarCollapsed ? 'w-14' : 'w-52'"
     >
       <!-- Logo -->
-      <div class="flex items-center h-12 px-3 border-b border-gray-800">
+      <div class="flex items-center h-12 px-3 border-b border-white/10">
         <div v-if="!sidebarCollapsed" class="flex items-center gap-2">
           <span class="text-lg font-bold text-white">EasyShop</span>
-          <span class="text-[10px] text-gray-400 bg-gray-800 px-1.5 py-0.5 rounded">Admin</span>
+          <span class="text-[10px] text-emerald-200 bg-emerald-800/70 px-1.5 py-0.5 rounded">Admin</span>
         </div>
         <button 
           @click="toggleSidebar"
-          class="ml-auto p-1 rounded hover:bg-gray-800 transition-colors text-gray-400 hover:text-white"
+          class="ml-auto p-1 rounded hover:bg-white/10 transition-colors text-gray-400 hover:text-white"
         >
           <font-awesome-icon 
             :icon="sidebarCollapsed ? 'fa-solid fa-chevron-right' : 'fa-solid fa-chevron-left'" 
@@ -31,8 +31,8 @@
           class="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-lg text-xs transition-all"
           :class="[
             activeTabId === item.id
-              ? 'bg-gray-800 text-white' 
-              : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'text-slate-300 hover:bg-white/10 hover:text-white'
           ]"
         >
           <font-awesome-icon :icon="item.icon" class="w-4 text-center text-xs" />
@@ -41,9 +41,9 @@
       </nav>
 
       <!-- User Section -->
-      <div class="border-t border-gray-800 p-2">
-        <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-800 transition-colors">
-          <div class="w-7 h-7 rounded-full bg-gray-700 flex items-center justify-center text-white font-semibold text-xs">
+      <div class="border-t border-white/10 p-2">
+        <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors">
+          <div class="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center text-white font-semibold text-xs">
             {{ userInitials }}
           </div>
           <div v-if="!sidebarCollapsed" class="flex-1 min-w-0">
@@ -56,7 +56,7 @@
         <!-- Back to POS -->
         <button
           @click="goToPOS"
-          class="w-full mt-1 flex items-center gap-3 px-2.5 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-white rounded-lg transition-colors"
+          class="w-full mt-1 flex items-center gap-3 px-2.5 py-1.5 text-xs text-gray-400 hover:bg-white/10 hover:text-white rounded-lg transition-colors"
           :class="sidebarCollapsed ? 'justify-center' : ''"
         >
           <font-awesome-icon icon="fa-solid fa-arrow-left" class="text-xs" />

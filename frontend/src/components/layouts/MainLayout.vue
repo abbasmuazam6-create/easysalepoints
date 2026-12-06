@@ -8,7 +8,7 @@
   </div>
 
   <!-- Main Layout -->
-  <div v-else class="flex h-screen bg-gray-50">
+  <div v-else class="flex h-screen bg-slate-50">
     <!-- Sidebar -->
     <AppSidebar
       ref="sidebarRef"
@@ -29,7 +29,7 @@
   @mouseenter="handleChildEnter"
   @mouseleave="handleChildLeave"
 >
-  <div class="bg-emerald-800 text-white rounded-lg shadow-xl border border-emerald-700 min-w-[180px]">
+  <div class="bg-emerald-700 text-white rounded-lg shadow-xl border border-emerald-600 min-w-[180px]">
     <div class="p-1.5 border-b border-emerald-700">
       <span class="text-[10px] font-semibold text-emerald-300 px-2">{{ hoveredItem?.label }}</span>
     </div>
@@ -38,8 +38,8 @@
         v-for="child in hoveredItem?.children || []"
         :key="child.id"
         @click="openTab(child)"
-        class="w-full flex items-center gap-3 px-3 py-1.5 rounded text-xs transition-all text-emerald-200 hover:bg-emerald-700 hover:text-white text-left"
-        :class="[activeTabId === child.id ? 'bg-emerald-700 text-white' : '']"
+        class="w-full flex items-center gap-3 px-3 py-1.5 rounded text-xs transition-all text-emerald-50 hover:bg-emerald-600 hover:text-white text-left"
+        :class="[activeTabId === child.id ? 'bg-emerald-600 text-white' : '']"
       >
         <font-awesome-icon :icon="child.icon" class="w-4 text-center text-xs" />
         <span class="text-xs">{{ child.label }}</span>
@@ -56,7 +56,7 @@
   @mouseenter="handleChildEnter"
   @mouseleave="handleChildLeave"
 >
-  <div class="bg-emerald-800 text-white rounded-lg shadow-xl border border-emerald-700 px-3 py-1.5">
+  <div class="bg-emerald-700 text-white rounded-lg shadow-xl border border-emerald-600 px-3 py-1.5">
     <span class="text-xs font-medium text-white whitespace-nowrap">{{ hoveredItem.label }}</span>
   </div>
 </div>

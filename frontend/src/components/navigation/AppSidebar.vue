@@ -1,8 +1,8 @@
 <template>
 <aside
   ref="sidebarRef"
-  class="bg-emerald-900 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl"
-  :class="collapsed ? 'w-12' : 'w-40'"
+  class="bg-gradient-to-b from-emerald-800 to-emerald-900 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl shrink-0"
+  :class="collapsed ? 'w-12' : 'w-44'"
   @mouseleave="handleNavLeave"
 >
 
@@ -44,8 +44,8 @@
       class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-150"
       :class="[
         activeParent === item.id || activeTabId === item.id
-          ? 'bg-emerald-700 text-white font-semibold'
-          : 'text-emerald-100 hover:bg-emerald-800 hover:text-white'
+          ? 'bg-white/15 text-white font-semibold border-l-[3px] border-emerald-300'
+          : 'text-emerald-50/90 hover:bg-white/10 hover:text-white border-l-[3px] border-transparent'
       ]"
     >
       <!-- Icon stays at full w-5 scale -->
@@ -63,13 +63,26 @@
         class="text-[10px] text-emerald-300 shrink-0"
       />
     </button>
+    <!-- Expanded sidebar: sub-items shown inline under their group -->
+    <div v-if="item && !collapsed && activeParent === item.id && item.children?.length" class="bg-black/10 py-0.5">
+      <button
+        v-for="child in item.children"
+        :key="child.id"
+        @click="openTab(child)"
+        class="w-full flex items-center gap-2.5 pl-8 pr-3 py-1.5 text-left text-[11px] transition-colors"
+        :class="activeTabId === child.id ? 'text-white font-semibold bg-white/10' : 'text-emerald-100/80 hover:text-white hover:bg-white/5'"
+      >
+        <font-awesome-icon :icon="child.icon || 'fa-solid fa-circle'" class="w-3.5 text-center text-[10px] shrink-0" />
+        <span class="truncate">{{ child.label }}</span>
+      </button>
+    </div>
   </div>
 </nav>
 
   <!-- User Section -->
-  <div class="border-t border-emerald-800 p-2">
-    <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-emerald-800 transition-colors">
-      <div class="w-7 h-7 rounded-full bg-emerald-700 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
+  <div class="border-t border-white/10 p-2">
+    <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors">
+      <div class="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
         {{ userInitials }}
       </div>
       <div v-if="!collapsed" class="flex-1 min-w-0">
@@ -194,7 +207,10 @@ const { showToast } = toastStore;
 // ============================================================
 // STATE
 // ============================================================
-const collapsed = ref(true);
+// Open by default on desktop, collapsed on small screens; the user's own choice is remembered.
+const SIDEBAR_KEY = 'sidebar_collapsed';
+const savedSidebar = typeof localStorage !== 'undefined' ? localStorage.getItem(SIDEBAR_KEY) : null;
+const collapsed = ref(savedSidebar !== null ? savedSidebar === '1' : window.innerWidth < 1024);
 const activeParent = ref<string | null>('products');
 const enabledModules = ref<string[]>([]);
 
@@ -635,6 +651,7 @@ function loadEnabledModules() {
 // ============================================================
 function toggleSidebar() {
   collapsed.value = !collapsed.value;
+  try { localStorage.setItem(SIDEBAR_KEY, collapsed.value ? '1' : '0'); } catch { /* private mode */ }
   emit('toggle');
 }
 
@@ -666,7 +683,8 @@ function openTab(item: any) {
 }
 
 function handleItemHover(item: any, event: MouseEvent) {
-  // ✅ Emit for ALL items (children or leaf)
+  // Flyout menus / tooltips only when collapsed; when open, labels and sub-items are already visible
+  if (!collapsed.value) { emit('hover-leave'); return; }
   emit('hover-item', item, event);
 }
 function handleNavLeave() {

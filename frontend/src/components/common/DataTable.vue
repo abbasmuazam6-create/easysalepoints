@@ -1,6 +1,8 @@
 <template>
   <div class="data-table-wrapper">
-    <div class="table-container" :style="{ maxHeight: maxHeight }">
+    <div class="table-container" :class="{ 'is-loading': loading }" :style="{ maxHeight: maxHeight }">
+      <!-- Thin progress bar while loading (data already on screen stays visible) -->
+      <div v-if="loading" class="table-progress"><span></span></div>
       <table class="data-table">
         <thead>
           <tr>
@@ -19,22 +21,12 @@
           </tr>
         </thead>
         <tbody :key="tableKey">
-          <!-- ✅ FIXED: Loading State - Shows skeleton + spinner -->
-          <tr v-if="loading">
-            <td :colspan="totalCols" class="loading-row">
-              <div class="loading-skeleton">
-                <div class="skeleton-row" v-for="i in 5" :key="i">
-                  <div class="skeleton-cell" v-for="j in 6" :key="j"></div>
-                </div>
-              </div>
-              <div class="loading-overlay">
-                <div class="loading-spinner">
-                  <div class="spinner-ring"></div>
-                  <span class="loading-text">Loading...</span>
-                </div>
-              </div>
-            </td>
-          </tr>
+          <!-- Loading (first load): skeleton rows shaped like the real columns -->
+          <template v-if="loading && (!data || data.length === 0)">
+            <tr v-for="r in 8" :key="'sk' + r" class="skeleton-tr">
+              <td v-for="c in totalCols" :key="c"><span class="sk" :style="{ width: skeletonWidth(r, c) }"></span></td>
+            </tr>
+          </template>
           <!-- ✅ FIXED: Empty State - Clean, no box -->
           <tr v-else-if="!data || data.length === 0">
             <td :colspan="totalCols" class="empty-row">
@@ -145,6 +137,11 @@ function getRowKey(item: any, index: number): string {
 
 const hasActions = computed(() => true);
 
+// Varied skeleton bar widths so the placeholder looks like real rows
+function skeletonWidth(row: number, col: number) {
+  return `${45 + ((row * 37 + col * 23) % 50)}%`;
+}
+
 const totalCols = computed(() => {
   let count = props.columns ? props.columns.length : 0;
   if (props.selectable) count++;
@@ -210,13 +207,13 @@ function formatValue(value: any, col: any) {
 .data-table thead th {
   text-align: left;
   padding: 5px 8px;
-  background: #cacccfc7;
-  color: #252424;
+  background: #ecfdf5;
+  color: #065f46;
   font-weight: 600;
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.3px;
-  border-bottom: 2px solid #b1b0b0;
+  border-bottom: 2px solid #a7f3d0;
   white-space: nowrap;
   position: sticky;
   top: 0;
@@ -229,7 +226,7 @@ function formatValue(value: any, col: any) {
 
 /* Column header hover effect */
 .data-table thead th:hover {
-  background: #8e9b94;
+  background: #d1fae5;
 }
 
 /* Sticky header shadow */
@@ -257,12 +254,12 @@ function formatValue(value: any, col: any) {
 }
 
 .data-table tbody .row-odd {
-  background-color: #f9fafb;
+  background-color: #fafcfb;
 }
 
 /* Hover effect */
 .data-table tbody tr:hover {
-  background-color: #e7ecf0 !important;
+  background-color: #f0fdf4 !important;
 }
 
 /* ============================================================
@@ -270,30 +267,30 @@ function formatValue(value: any, col: any) {
    ============================================================ */
 /* Selected row - darker than hover */
 .data-table tbody tr.row-selected {
-  background-color: #d0dce6 !important;
+  background-color: #d1fae5 !important;
 }
 
 /* Even darker when selected and hovered */
 .data-table tbody tr.row-selected:hover {
-  background-color: #c4d0da !important;
+  background-color: #bbf7d0 !important;
 }
 
 /* Different shades based on row parity when selected */
 .data-table tbody tr.row-selected.row-even {
-  background-color: #c8ded6 !important;
+  background-color: #d1fae5 !important;
 }
 
 .data-table tbody tr.row-selected.row-odd {
-  background-color: #c8ded6 !important;
+  background-color: #d1fae5 !important;
 }
 
 /* Even darker when selected and hovered with parity */
 .data-table tbody tr.row-selected.row-even:hover {
-  background-color: #bcc8d2 !important;
+  background-color: #bbf7d0 !important;
 }
 
 .data-table tbody tr.row-selected.row-odd:hover {
-  background-color: #bcc8d2 !important;
+  background-color: #bbf7d0 !important;
 }
 
 /* Cell border for clarity */
@@ -302,95 +299,24 @@ function formatValue(value: any, col: any) {
 }
 
 /* ============================================================
-   ✅ FIXED: LOADING STATE - Modern SaaS
+   LOADING: skeleton rows (first load) + thin top progress bar
    ============================================================ */
-.loading-row {
-  position: relative;
-  padding: 0 !important;
+.table-container { position: relative; }
+.table-progress { position: sticky; top: 0; left: 0; height: 0; z-index: 30; }
+.table-progress span {
+  position: absolute; top: 0; left: 0; height: 3px; width: 35%;
+  background: linear-gradient(90deg, transparent, #10b981, #059669, transparent);
+  border-radius: 3px; animation: table-progress 1.1s ease-in-out infinite;
 }
-
-.loading-skeleton {
-  padding: 16px;
+@keyframes table-progress { 0% { left: -35%; } 100% { left: 100%; } }
+.is-loading tbody .table-row { opacity: .55; transition: opacity .15s; }
+.skeleton-tr td { padding: 9px 8px !important; border-bottom: 1px solid #f1f5f9; }
+.sk {
+  display: block; height: 10px; border-radius: 999px;
+  background: linear-gradient(90deg, #eef2f5 0%, #dfe7ec 50%, #eef2f5 100%);
+  background-size: 200% 100%; animation: shimmer 1.3s ease-in-out infinite;
 }
-
-.skeleton-row {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.skeleton-row:last-child {
-  margin-bottom: 0;
-}
-
-.skeleton-cell {
-  height: 32px;
-  background: #f1f5f9;
-  border-radius: 6px;
-  flex: 1;
-  animation: shimmer 1.5s ease-in-out infinite;
-  background-image: linear-gradient(
-    90deg,
-    #f1f5f9 0%,
-    #e2e8f0 50%,
-    #f1f5f9 100%
-  );
-  background-size: 200% 100%;
-}
-
-.skeleton-cell:nth-child(1) { flex: 2; }
-.skeleton-cell:nth-child(2) { flex: 1; }
-.skeleton-cell:nth-child(3) { flex: 1; }
-.skeleton-cell:nth-child(4) { flex: 0.8; }
-.skeleton-cell:nth-child(5) { flex: 1; }
-.skeleton-cell:nth-child(6) { flex: 0.6; }
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(2px);
-}
-
-.loading-spinner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.spinner-ring {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #059669;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-.loading-text {
-  font-size: 13px;
-  color: #64748b;
-  font-weight: 500;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
 /* ============================================================
    ✅ FIXED: EMPTY STATE - Clean, no box
