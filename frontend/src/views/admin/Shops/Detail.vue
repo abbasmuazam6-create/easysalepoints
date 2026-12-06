@@ -157,10 +157,16 @@
         <div v-if="activeTab === 'users'" class="tab-panel">
           <div class="section-header">
             <h3>Assigned Users</h3>
-            <button class="btn-primary" @click="openAssignUserModal">
-              <font-awesome-icon icon="fa-solid fa-user-plus" />
-              Assign User
-            </button>
+            <div style="display: flex; gap: 8px">
+              <button class="btn-primary" @click="openUserForm()">
+                <font-awesome-icon icon="fa-solid fa-user-plus" />
+                New User
+              </button>
+              <button class="btn-cancel" @click="openAssignUserModal">
+                <font-awesome-icon icon="fa-solid fa-link" />
+                Add Existing User
+              </button>
+            </div>
           </div>
           <div v-if="shopAssignments.length === 0" class="empty-state-small">No users assigned</div>
           <table v-else class="data-table">
@@ -185,6 +191,9 @@
                 </td>
                 <td>
                   <div class="action-buttons">
+                    <button class="action-btn" @click="openUserForm(a)" title="Edit user">
+                      <font-awesome-icon icon="fa-solid fa-pen" />
+                    </button>
                     <button class="action-btn" @click="toggleAssignment(a)" title="Toggle Status">
                       <font-awesome-icon icon="fa-solid fa-toggle-on" />
                     </button>
@@ -228,6 +237,49 @@
             <button type="submit" class="btn-save" :disabled="assigning">
               <font-awesome-icon icon="fa-solid fa-user-plus" />
               {{ assigning ? 'Assigning...' : 'Assign' }}
+            </button>
+          </div>
+        </form>
+      </template>
+    </AppModal>
+
+    <!-- New / Edit User Modal -->
+    <AppModal v-model="showUserForm" :title="userForm.id ? 'Edit User' : 'New User for ' + (shop?.name || 'this shop')" size="md">
+      <template #body>
+        <form @submit.prevent="saveUserForm">
+          <div class="form-group">
+            <label>Name <span class="required">*</span></label>
+            <input v-model="userForm.name" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label>Email (used to log in) <span class="required">*</span></label>
+            <input v-model="userForm.email" type="email" class="form-input" required autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input v-model="userForm.phone" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label>{{ userForm.id ? 'New password (leave empty to keep the current one)' : 'Password' }} <span v-if="!userForm.id" class="required">*</span></label>
+            <input v-model="userForm.password" type="password" class="form-input" :required="!userForm.id" minlength="6" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label>Role in this shop <span class="required">*</span></label>
+            <select v-model="userForm.role_id" class="form-input" required>
+              <option :value="null">Select role</option>
+              <option v-for="r in shopRoles" :key="r.id" :value="r.id">{{ r.name }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 6px; font-weight: 500">
+              <input v-model="userForm.is_active" type="checkbox" /> Can use this shop (active)
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-cancel" @click="showUserForm = false">Cancel</button>
+            <button type="submit" class="btn-save" :disabled="savingUser">
+              <font-awesome-icon icon="fa-solid fa-floppy-disk" />
+              {{ savingUser ? 'Saving...' : userForm.id ? 'Save changes' : 'Create user' }}
             </button>
           </div>
         </form>
@@ -535,6 +587,53 @@ async function saveShop() {
 // ============================================================
 // USER ASSIGNMENT
 // ============================================================
+// ============================================================
+// NEW / EDIT USER (from the shop page: account + role in this shop in one step)
+// ============================================================
+const showUserForm = ref(false);
+const savingUser = ref(false);
+const blankUser = () => ({ id: null as number | null, name: '', email: '', phone: '', password: '', role_id: null as number | null, is_active: true });
+const userForm = ref(blankUser());
+
+function openUserForm(a?: any) {
+  userForm.value = a
+    ? { id: a.user_id ?? a.user?.id, name: a.user?.name || '', email: a.user?.email || '', phone: a.user?.phone || '', password: '', role_id: a.role_id ?? a.role?.id ?? null, is_active: !!a.is_active }
+    : blankUser();
+  showUserForm.value = true;
+}
+
+function firstError(e: any, fallback: string) {
+  const errors = e?.response?.data?.errors;
+  if (errors) return String((Object.values(errors)[0] as any)?.[0] || fallback);
+  return e?.response?.data?.message || fallback;
+}
+
+async function saveUserForm() {
+  if (!shop.value) return;
+  savingUser.value = true;
+  try {
+    const f = userForm.value;
+    let userId = f.id;
+    if (userId) {
+      const payload: Record<string, any> = { name: f.name, email: f.email, phone: f.phone || null };
+      if (f.password) payload.password = f.password;
+      await api.put(`/admin/users/${userId}`, payload);
+    } else {
+      const res = await api.post('/admin/users', { name: f.name, email: f.email, phone: f.phone || null, password: f.password, role: 'regular', is_active: true });
+      userId = res.data?.data?.id;
+    }
+    // Role in this shop (creates or updates the assignment)
+    await api.post(`/admin/users/${userId}/assign-shop`, { shop_id: shop.value.id, role_id: f.role_id, is_active: f.is_active });
+    showToast(f.id ? 'User updated' : 'User created and added to this shop', 'success');
+    showUserForm.value = false;
+    await loadData();
+  } catch (e: any) {
+    showToast(firstError(e, 'Could not save the user'), 'error');
+  } finally {
+    savingUser.value = false;
+  }
+}
+
 function openAssignUserModal() {
   selectedUserId.value = null;
   selectedRoleId.value = null;
