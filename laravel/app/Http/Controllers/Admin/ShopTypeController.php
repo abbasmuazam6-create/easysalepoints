@@ -94,8 +94,11 @@ public function index(Request $request)
         }
 
         $data = $request->only(['name', 'description', 'config', 'is_active']);
-        if (isset($data['name'])) {
-            $data['slug'] = Str::slug($data['name']);
+        // The slug is set once at creation and never changes: shops and modules are matched by it
+        // (e.g. "restaurant", "feed-fodder"), so renaming a type must not break them.
+        // Config is merged, so saving the form never wipes keys it does not show.
+        if (array_key_exists('config', $data)) {
+            $data['config'] = array_replace((array) ($shopType->config ?? []), (array) ($data['config'] ?? []));
         }
 
         $shopType->update($data);

@@ -33,6 +33,7 @@ class FeatureController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255|unique:features,name',
             'description' => 'nullable|string',
+            'icon' => 'nullable|string|max:100',
             'config' => 'nullable|array',
             'is_active' => 'boolean',
         ]);
@@ -46,7 +47,8 @@ class FeatureController extends Controller
 
         $feature = Feature::create([
             'name' => $request->name,
-            'slug' => Str::slug($request->name),
+            'slug' => Str::slug($request->slug ?: $request->name),
+            'icon' => $request->icon,
             'description' => $request->description,
             'config' => $request->config ?? [],
             'is_active' => $request->is_active ?? true,
@@ -76,6 +78,7 @@ class FeatureController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255|unique:features,name,' . $id,
             'description' => 'nullable|string',
+            'icon' => 'nullable|string|max:100',
             'config' => 'nullable|array',
             'is_active' => 'boolean',
         ]);
@@ -87,10 +90,8 @@ class FeatureController extends Controller
             ], 422);
         }
 
-        $data = $request->only(['name', 'description', 'config', 'is_active']);
-        if (isset($data['name'])) {
-            $data['slug'] = Str::slug($data['name']);
-        }
+        // Slug stays as created: features are checked by slug, so a rename must not break them.
+        $data = $request->only(['name', 'icon', 'description', 'config', 'is_active']);
 
         $feature->update($data);
 
