@@ -334,13 +334,14 @@ class RestaurantReportController extends RestaurantBaseController
         $inventory = ['stock_value' => 0, 'items' => 0, 'low' => [], 'used_value' => 0, 'wastage' => 0, 'wastage_by_reason' => []];
         if ($hasInv) {
             $pIds = DB::table('inventory_movements')->where('shop_id', $sid)->where('type', 'stock_in')->whereNotNull('purchase_id')->distinct()->pluck('purchase_id');
-            $pq = DB::table('purchases')->whereIn('id', $pIds)->whereNull('deleted_at')
-                ->whereDate('purchase_date', '>=', $from)->whereDate('purchase_date', '<=', $to);
+            // Table-qualified columns: the by-supplier query below joins suppliers (which also has id / deleted_at)
+            $pq = DB::table('purchases')->whereIn('purchases.id', $pIds)->whereNull('purchases.deleted_at')
+                ->whereDate('purchases.purchase_date', '>=', $from)->whereDate('purchases.purchase_date', '<=', $to);
             $purchases = [
                 'bills' => (clone $pq)->count(),
-                'total' => round((float) (clone $pq)->sum('total'), 2),
-                'paid' => round((float) (clone $pq)->sum('paid'), 2),
-                'due' => round((float) (clone $pq)->sum('balance'), 2),
+                'total' => round((float) (clone $pq)->sum('purchases.total'), 2),
+                'paid' => round((float) (clone $pq)->sum('purchases.paid'), 2),
+                'due' => round((float) (clone $pq)->sum('purchases.balance'), 2),
                 'supplier_dues' => round((float) DB::table('suppliers')->where('shop_id', $sid)
                     ->when(\Illuminate\Support\Facades\Schema::hasColumn('suppliers', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->sum('balance'), 2),
                 'by_supplier' => (clone $pq)->leftJoin('suppliers as su', 'su.id', '=', 'purchases.supplier_id')
