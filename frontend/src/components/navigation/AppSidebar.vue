@@ -115,6 +115,7 @@ import api from '@/api';
 // COMPONENT IMPORTS
 // ============================================================
 import Dashboard from '@/views/dashboard/Dashboard.vue';
+import DashboardSwitch from '@/views/dashboard/DashboardSwitch.vue';
 import POS from '@/views/sales/POS.vue';
 import ProductsList from '@/views/products/List.vue';
 import DamagedItems from '@/views/products/Damaged.vue';
@@ -145,6 +146,21 @@ import Locations from '@/views/settings/Locations.vue';
 import Categories from '@/views/settings/Categories.vue';
 import ExpenseCategoriesSettings from '@/views/settings/ExpenseCategories.vue';
 import Brands from '@/views/settings/Brands.vue';
+
+// Restaurant module (only shown for shops of type "restaurant")
+import RestaurantPOS from '@/views/restaurant/POS.vue';
+import RestaurantOrders from '@/views/restaurant/Orders.vue';
+import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
+import RestaurantMenu from '@/views/restaurant/Menu.vue';
+import RestaurantReports from '@/views/restaurant/Reports.vue';
+import RestaurantBusinessReport from '@/views/restaurant/BusinessReport.vue';
+import RestaurantSettings from '@/views/restaurant/Settings.vue';
+import StaffList from '@/views/staff/StaffList.vue';
+import StaffAttendance from '@/views/staff/Attendance.vue';
+import StaffSalaries from '@/views/staff/Salaries.vue';
+import InventoryStockItems from '@/views/inventory/StockItems.vue';
+import InventoryStockIn from '@/views/inventory/StockIn.vue';
+import InventoryHistory from '@/views/inventory/History.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -375,7 +391,86 @@ const BASE_MENU_ITEMS = [
   },
 ];
 
+// ============================================================
+// ✅ GENERAL MODULE MENUS (reusable by any shop type: add them to that type's menu)
+// ============================================================
+const INVENTORY_MENU_ITEM = {
+  id: 'inventory',
+  label: 'Inventory',
+  icon: 'fa-solid fa-boxes-stacked',
+  children: [
+    { id: 'inv-items', label: 'Stock Items', tabLabel: 'Stock Items', icon: 'fa-solid fa-box-open', path: '/dashboard/inventory', component: markRaw(InventoryStockItems) },
+    { id: 'inv-stock-in', label: 'Purchases & Stock-In', tabLabel: 'Purchases', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: markRaw(InventoryStockIn) },
+    { id: 'inv-history', label: 'History & Wastage', tabLabel: 'Stock History', icon: 'fa-solid fa-clock-rotate-left', path: '/dashboard/inventory/history', component: markRaw(InventoryHistory) },
+  ],
+};
+
+// ============================================================
+// ✅ RESTAURANT MENU (used ONLY when the selected shop is a restaurant;
+//    every other shop type keeps the exact menu below)
+// ============================================================
+const RESTAURANT_MENU_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(DashboardSwitch) },
+  { id: 'rest-pos', label: 'New Order (POS)', tabLabel: 'POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
+  { id: 'rest-orders', label: 'Orders & Payments', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
+  { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
+  { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
+  INVENTORY_MENU_ITEM,
+  // Reused general modules (not fodder-specific): customer & supplier khata in one place
+  {
+    id: 'khata',
+    label: 'Khata (Udhaar)',
+    icon: 'fa-solid fa-book',
+    children: [
+      { id: 'customers-list', label: 'Customers', tabLabel: 'Customers List', icon: 'fa-regular fa-user', path: '/dashboard/customers', component: markRaw(Customers) },
+      { id: 'suppliers', label: 'Suppliers', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
+    ],
+  },
+  { id: 'expenses', label: 'Expenses', tabLabel: 'Expenses', icon: 'fa-solid fa-coins', path: '/dashboard/expenses', component: markRaw(Expenses) },
+  {
+    id: 'staff',
+    label: 'Staff & Payroll',
+    icon: 'fa-solid fa-users',
+    children: [
+      { id: 'staff-list', label: 'Staff List', tabLabel: 'Staff', icon: 'fa-solid fa-id-card', path: '/dashboard/staff', component: markRaw(StaffList) },
+      { id: 'staff-attendance', label: 'Attendance', tabLabel: 'Attendance', icon: 'fa-solid fa-calendar-check', path: '/dashboard/staff/attendance', component: markRaw(StaffAttendance) },
+      { id: 'staff-salaries', label: 'Salaries & Advances', tabLabel: 'Salaries', icon: 'fa-solid fa-money-check-dollar', path: '/dashboard/staff/salaries', component: markRaw(StaffSalaries) },
+    ],
+  },
+  {
+    id: 'rest-reports-group',
+    label: 'Reports',
+    icon: 'fa-solid fa-chart-simple',
+    children: [
+      { id: 'rest-business', label: 'Business Report (A–Z)', tabLabel: 'Business Report', icon: 'fa-solid fa-briefcase', path: '/dashboard/restaurant/business-report', component: markRaw(RestaurantBusinessReport) },
+      { id: 'rest-reports', label: 'Daily Reports', tabLabel: 'Restaurant Reports', icon: 'fa-solid fa-chart-simple', path: '/dashboard/restaurant/reports', component: markRaw(RestaurantReports) },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: 'fa-solid fa-gear',
+    children: [
+      { id: 'rest-settings', label: 'Restaurant', tabLabel: 'Restaurant Settings', icon: 'fa-solid fa-store', path: '/dashboard/restaurant/settings', component: markRaw(RestaurantSettings) },
+      { id: 'general-settings', label: 'General', tabLabel: 'General Settings', icon: 'fa-solid fa-sliders-h', path: '/dashboard/settings/general', component: markRaw(GeneralSettings) },
+      { id: 'expense-categories', label: 'Expense Categories', tabLabel: 'Expense Categories', icon: 'fa-solid fa-coins', path: '/dashboard/settings/categories/expense', component: markRaw(ExpenseCategoriesSettings) },
+    ],
+  },
+];
+
+const restaurantMenuItems = computed<any[]>(() => {
+  if (authStore.isSuperAdmin) return RESTAURANT_MENU_ITEMS;
+  return RESTAURANT_MENU_ITEMS
+    .map((item: any) => item.children
+      ? { ...item, children: item.children.filter((c: any) => hasPermissionForMenuItem(c.id)) }
+      : item)
+    .filter((item: any) => item.id === 'dashboard'
+      || (item.children ? item.children.length > 0 : hasPermissionForMenuItem(item.id)));
+});
+
 const filteredMenuItems = computed(() => {
+  if (shopType.value === 'restaurant') return restaurantMenuItems.value;
+
   let items = [...BASE_MENU_ITEMS];
 
   const productsIndex = items.findIndex(item => item.id === 'products');
@@ -483,6 +578,21 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'product-categories': 'settings.view',
         'expense-categories': 'settings.view',
         'brand-settings': 'settings.view',
+        // Restaurant module
+        'rest-pos': 'restaurant-pos.view',
+        'rest-orders': 'restaurant-orders.view',
+        'rest-kitchen': 'restaurant-kitchen.view',
+        'rest-menu': 'restaurant-menu.view',
+        'rest-reports': 'restaurant-reports.view',
+        'rest-business': 'restaurant-reports.view',
+        'rest-settings': 'restaurant-settings.view',
+        'staff-list': 'staff.view',
+        'staff-attendance': 'staff-attendance.view',
+        'staff-salaries': 'staff-salaries.view',
+        'inventory': 'inventory.view',
+        'inv-items': 'inventory.view',
+        'inv-stock-in': 'inventory-stock-in.create',
+        'inv-history': 'inventory.view',
     };
     
     const requiredPermission = permissionMap[menuId];

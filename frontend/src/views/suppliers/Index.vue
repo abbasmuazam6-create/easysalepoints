@@ -383,7 +383,6 @@ function toggleAll(checked: boolean) {
 // LOAD FUNCTIONS
 // ============================================================
 async function loadSuppliers() {
-  console.log('[DEBUG] loadSuppliers invoked');
   try {
     const params: any = {};
     if (filters.value.search) params.search = filters.value.search;
@@ -395,7 +394,6 @@ async function loadSuppliers() {
     } else {
       await supplierStore.fetchSuppliers(params);
     }
-    console.log('[DEBUG] Suppliers loaded count:', suppliers.value.length);
   } catch (error) {
     console.error('[DEBUG] Error loading suppliers:', error);
     showToast('Failed to load suppliers', 'error');
@@ -457,7 +455,6 @@ async function saveAddSupplier(data: any) {
 // ✅ PRINT LEDGER DEBUGGED FLOW
 // ============================================================
 function openPrintLedger() {
-  console.log('[DEBUG] openPrintLedger triggered. Selected IDs:', selectedIds.value);
 
   if (selectedIds.value.length === 0) {
     showToast('Please select a supplier to print ledger', 'warning');
@@ -469,10 +466,8 @@ function openPrintLedger() {
   }
   
   const targetId = selectedIds.value[0];
-  console.log('[DEBUG] Looking for supplier ID:', targetId);
 
   const supplier = displaySuppliers.value.find((c: any) => c.id === targetId);
-  console.log('[DEBUG] Found Supplier:', supplier);
 
   if (!supplier) {
     showToast('Selected supplier record not found', 'error');
@@ -487,14 +482,9 @@ function openPrintLedger() {
   // Set payload first, then toggle modal display
   printLedgerSupplier.value = { ...supplier };
   showPrintLedgerModal.value = true;
-  console.log('[DEBUG] Ledger modal state activated:', {
-    supplier: printLedgerSupplier.value,
-    modalVisible: showPrintLedgerModal.value
-  });
 }
 
 function closePrintLedger() {
-  console.log('[DEBUG] Closing Print Ledger modal');
   showPrintLedgerModal.value = false;
   printLedgerSupplier.value = null;
 }
@@ -609,7 +599,6 @@ async function restoreSupplier(supplier: any) {
 watch(() => shopStore.currentShopType, () => loadSuppliers());
 
 onMounted(async () => {
-  console.log('[DEBUG] Suppliers View mounted');
   await loadSuppliers();
 });
 

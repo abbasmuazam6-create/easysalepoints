@@ -183,11 +183,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onUnmounted, nextTick, markRaw } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useIdleTimeout } from '@/composables/useIdleTimeout';
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { useTabStore } from '@/stores/tabs';
 import { useToastStore } from '@/stores/toast';
-import Dashboard from '@/views/dashboard/Dashboard.vue'; 
+// DashboardSwitch shows the existing Dashboard for every shop type except restaurant
+import Dashboard from '@/views/dashboard/DashboardSwitch.vue'; 
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import AppSidebar from '@/components/navigation/AppSidebar.vue';
 import api from '@/api';
@@ -202,6 +204,16 @@ const shopStore = useShopStore();
 const tabStore = useTabStore();
 const toastStore = useToastStore();
 const { showToast } = toastStore;
+
+// ✅ Auto-logout after 15 minutes of inactivity
+useIdleTimeout({
+  timeoutMinutes: 15,
+  onIdle: () => {
+    authStore.logout();
+    showToast('Session expired due to inactivity. Please login again.', 'warning');
+    router.push('/');
+  },
+});
 
 // ============================================================
 // STATE

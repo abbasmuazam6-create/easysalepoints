@@ -122,7 +122,7 @@
         </div>
       </template>
 
-      <template v-if="shopType === 'auto-parts'" #col-locations="{ item }">
+<template v-if="showLocations" #col-locations="{ item }">
         <span 
           v-if="item.stock_by_location && item.stock_by_location.length && !item.deleted_at" 
           class="location-badge" 
@@ -283,6 +283,9 @@ const editingId = computed(() => productStore.editingId);
 const editingField = computed(() => productStore.editingField);
 
 const shopType = computed(() => shopStore.currentShopType || 'auto-parts');
+const showLocations = computed(() =>
+  shopStore.useLocations && shopType.value !== 'feed-fodder'
+);
 
 const showDeleted = ref(false);
 
@@ -319,7 +322,6 @@ const locations = ref<any[]>([]);
 const brands = ref<any[]>([]);
 const categories = ref<any[]>([]);
 const suppliers = ref<any[]>([]);
-const showLocations = ref<number | null>(null);
 
 // Modals
 const showAddModal = ref(false);
@@ -370,11 +372,9 @@ const columns = computed(() => {
     { key: 'price', label: 'Sale Price / Cost', width: '16%', align: 'right' }
   );
 
-  if (shopType.value === 'auto-parts') {
-    baseColumns.push({ key: 'stock', label: 'Stock', width: '12%', align: 'center' });
+if (showLocations.value) {
     baseColumns.push({ key: 'locations', label: 'Locations', width: '10%', align: 'center' });
-  }
-
+}
   baseColumns.push({ key: 'status', label: 'Status', width: '10%', align: 'center' });
 
   if (showDeleted.value) {
@@ -665,7 +665,6 @@ function closeAddModal() {
 // Just refresh the list and show success
 async function saveAddProduct(product: any) {
   try {
-    console.log('🟢 Product created, refreshing list:', product);
     
     // ✅ Product already created - just refresh the list
     await loadProducts();
@@ -927,7 +926,6 @@ async function restoreProduct(product: any) {
 // ============================================================
 watch(() => shopType.value, () => loadProducts());
 watch(displayProducts, (newVal) => {
-  console.log('🔄 displayProducts changed:', newVal.length);
 }, { deep: true });
 
 onMounted(async () => {

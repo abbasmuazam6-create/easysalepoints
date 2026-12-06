@@ -1,0 +1,282 @@
+<?php
+
+namespace Tests\Feature\Restaurant;
+
+use Illuminate\Support\Facades\DB;
+use Tests\MysqlFeatureTestCase;
+
+/**
+ * Restaurant module: tokens, server-side totals, isolation from other shop types.
+ */
+class RestaurantOrderTest extends MysqlFeatureTestCase
+{
+    private function makeMenuItem(int $shopId, float $price, float $cost = 0, array $overrides = []): int
+    {
+        $catId = DB::table('restaurant_menu_categories')->insertGetId([
+            'shop_id' => $shopId, 'name' => 'Cat ' . uniqid(), 'is_active' => true,
+        ] + $this->ts());
+
+        return DB::table('restaurant_menu_items')->insertGetId(array_merge([
+            'shop_id' => $shopId,
+            'category_id' => $catId,
+            'name' => 'Item ' . uniqid(),
+            'price' => $price,
+            'cost_price' => $cost,
+            'unit' => 'plate',
+            'allow_decimal_qty' => false,
+            'is_available' => true,
+        ], $overrides) + $this->ts());
+    }
+
+    public function test_restaurant_routes_refuse_a_fodder_shop(): void
+    {
+        $shopId = $this->makeShop('feed-fodder');
+        $this->actAsAdminFor($shopId);
+
+        $this->getJson('/api/restaurant/pos/menu')->assertStatus(422);
+        $this->getJson('/api/restaurant/orders')->assertStatus(422);
+    }
+
+    public function test_tokens_start_at_one_and_increase_per_shop(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500);
+
+        $payload = ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]];
+
+        $this->postJson('/api/restaurant/orders', $payload)->assertStatus(201)->assertJsonPath('data.token_no', 1);
+        $this->postJson('/api/restaurant/orders', $payload)->assertStatus(201)->assertJsonPath('data.token_no', 2)
+            ->assertJsonPath('data.token_label', '002');
+    }
+
+    public function test_server_ignores_client_prices_and_computes_totals(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 450, 280);
+
+        $this->putJson('/api/restaurant/settings', ['settings' => ['tax_percent' => 10, 'service_charge_percent' => 0]])
+            ->assertOk();
+
+        $res = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in',
+            'table_label' => 'T1',
+            'items' => [['menu_item_id' => $itemId, 'quantity' => 2, 'unit_price' => 1]],
+            'total' => 1,
+        ])->assertStatus(201);
+
+        $this->assertEquals(900, (float) $res->json('data.subtotal'));
+        $this->assertEquals(90, (float) $res->json('data.tax_amount'));
+        $this->assertEquals(990, (float) $res->json('data.total'));
+        $this->assertEquals(560, (float) $res->json('data.cost_total'));
+    }
+
+    public function test_pay_requires_reference_for_qr_methods_and_full_amount(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000);
+
+        $orderId = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway',
+            'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+        ])->json('data.id');
+
+        $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'easypaisa']])
+            ->assertStatus(422);
+        $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash', 'amount_received' => 500]])
+            ->assertStatus(422);
+        $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash', 'amount_received' => 1500]])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paid');
+
+        $this->assertEquals(500, (float) DB::table('restaurant_orders')->where('id', $orderId)->value('change_amount'));
+        // Paying twice is refused
+        $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash']])->assertStatus(422);
+    }
+
+    public function test_sold_out_item_and_fractional_qty_are_refused(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $soldOut = $this->makeMenuItem($shopId, 300, 0, ['is_available' => false]);
+        $plate = $this->makeMenuItem($shopId, 300);
+        $fish = $this->makeMenuItem($shopId, 2800, 0, ['unit' => 'kg', 'allow_decimal_qty' => true]);
+
+        $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $soldOut, 'quantity' => 1]]])
+            ->assertStatus(422);
+        $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $plate, 'quantity' => 1.5]]])
+            ->assertStatus(422);
+        $res = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $fish, 'quantity' => 1.5]]])
+            ->assertStatus(201);
+        $this->assertEquals(4200, (float) $res->json('data.total'));
+    }
+
+    public function test_restaurant_orders_do_not_touch_sales_or_stock(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500);
+
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway',
+            'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+            'payment' => ['method' => 'cash'],
+        ])->assertStatus(201);
+
+        $this->assertDatabaseCount('sales', 0);
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_cancel_needs_reason_and_is_excluded_from_summary(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500, 200);
+
+        $keep = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]], 'payment' => ['method' => 'cash'],
+        ])->json('data.id');
+        $void = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]], 'payment' => ['method' => 'cash'],
+        ])->json('data.id');
+
+        $this->postJson("/api/restaurant/orders/{$void}/cancel", [])->assertStatus(422);
+        $this->postJson("/api/restaurant/orders/{$void}/cancel", ['reason' => 'Customer left'])->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['entity_type' => 'RestaurantOrder', 'entity_id' => $void, 'action' => 'restaurant_order.cancelled']);
+
+        $sum = $this->getJson('/api/restaurant/reports/summary')->assertOk();
+        $this->assertEquals(1, $sum->json('data.totals.orders'));
+        $this->assertEquals(1000, (float) $sum->json('data.totals.sales'));
+        $this->assertEquals(400, (float) $sum->json('data.totals.food_cost'));
+        $this->assertEquals(1, $sum->json('data.cancelled.orders'));
+        $this->assertNotNull($keep);
+    }
+
+    public function test_udhaar_bill_goes_to_customer_khata_and_cancel_reverses_it(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 700);
+        $customerId = $this->makeCustomer($shopId);
+        $balanceBefore = (float) DB::table('customers')->where('id', $customerId)->value('balance');
+
+        // customer is required
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]],
+            'payment' => ['method' => 'credit'],
+        ])->assertStatus(422);
+        $this->assertDatabaseCount('restaurant_orders', 0);
+
+        $res = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]],
+            'payment' => ['method' => 'credit', 'customer_id' => $customerId],
+        ])->assertStatus(201)->assertJsonPath('data.payment_method', 'credit');
+
+        $saleId = $res->json('data.sale_id');
+        $this->assertNotNull($saleId);
+        $sale = DB::table('sales')->where('id', $saleId)->first();
+        $this->assertEquals(1400, (float) $sale->total);
+        $this->assertEquals(1400, (float) $sale->balance);
+        $this->assertEquals(0, (float) $sale->paid);
+        $this->assertDatabaseCount('sale_items', 0);
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertEquals($balanceBefore + 1400, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
+
+        // the mirrored sale cannot be edited or deleted from Customer Receipts
+        $this->deleteJson("/api/customer-receipts/{$saleId}")->assertStatus(422);
+
+        // cancelling the restaurant bill reverses the khata
+        $orderId = $res->json('data.id');
+        $this->postJson("/api/restaurant/orders/{$orderId}/cancel", ['reason' => 'Wrong customer'])->assertOk();
+        $this->assertEquals($balanceBefore, (float) DB::table('customers')->where('id', $customerId)->value('balance'));
+        $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
+    }
+
+    public function test_dashboard_returns_today_figures(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500, 200);
+
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]], 'payment' => ['method' => 'cash'],
+        ])->assertStatus(201);
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in', 'table_label' => 'T3', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+        ])->assertStatus(201);
+
+        $d = $this->getJson('/api/restaurant/dashboard')->assertOk();
+        $this->assertTrue($d->json('data.can_see_money'));
+        $this->assertEquals(1000, (float) $d->json('data.money.sales'));
+        $this->assertEquals(600, (float) $d->json('data.money.profit'));
+        $this->assertSame(1, $d->json('data.running.count'));
+        $this->assertSame(['T3'], $d->json('data.running.tables_busy'));
+        $this->assertCount(7, $d->json('data.last7'));
+    }
+
+    public function test_items_added_after_ready_go_back_to_kitchen_with_finished_items_marked(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $karahi = $this->makeMenuItem($shopId, 1300);
+        $naan = $this->makeMenuItem($shopId, 50);
+
+        $id = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in', 'table_label' => 'T1',
+            'items' => [['menu_item_id' => $karahi, 'quantity' => 1], ['menu_item_id' => $naan, 'quantity' => 2]],
+        ])->assertStatus(201)->json('data.id');
+
+        $this->postJson("/api/restaurant/orders/{$id}/kitchen-status", ['kitchen_status' => 'ready'])->assertOk();
+        $this->getJson('/api/restaurant/kitchen/ready-feed?since=' . urlencode(now()->subMinute()->toIso8601String()))
+            ->assertOk()->assertJsonPath('data.ready.0.id', $id);
+
+        // Cashier adds 2 more naan to the same bill
+        $this->putJson("/api/restaurant/orders/{$id}", [
+            'order_type' => 'dine_in', 'table_label' => 'T1',
+            'items' => [['menu_item_id' => $karahi, 'quantity' => 1], ['menu_item_id' => $naan, 'quantity' => 4]],
+        ])->assertOk()
+            ->assertJsonPath('data.kitchen_status', 'pending')
+            ->assertJsonPath('data.kitchen_round', 2);
+
+        $items = DB::table('restaurant_order_items')->where('order_id', $id)->get()->keyBy('menu_item_id');
+        $this->assertEquals(1, (float) $items[$karahi]->done_quantity); // finished before
+        $this->assertEquals(2, (float) $items[$naan]->done_quantity);   // 2 of 4 finished, 2 new
+    }
+
+    public function test_drawer_cash_subtracts_drawer_expenses_and_business_report_loads(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000, 400);
+
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 3]], 'payment' => ['method' => 'cash'],
+        ])->assertStatus(201);
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]], 'payment' => ['method' => 'easypaisa', 'reference' => 'TID1'],
+        ])->assertStatus(201);
+
+        DB::table('expenses')->insert([
+            'shop_id' => $shopId, 'user_id' => DB::table('users')->value('id'), 'name' => 'Sabzi', 'category' => 'Kitchen', 'amount' => 700,
+            'expense_date' => now()->toDateString(), 'payment_method' => 'drawer_cash', 'status' => 'paid',
+        ] + $this->ts());
+        DB::table('expenses')->insert([
+            'shop_id' => $shopId, 'user_id' => DB::table('users')->value('id'), 'name' => 'Rent', 'category' => 'Rent', 'amount' => 5000,
+            'expense_date' => now()->toDateString(), 'payment_method' => 'bank_transfer', 'status' => 'paid',
+        ] + $this->ts());
+
+        $d = $this->getJson('/api/restaurant/reports/drawer')->assertOk();
+        $this->assertEquals(3000, (float) $d->json('data.cash_sales'));
+        $this->assertEquals(700, (float) $d->json('data.drawer_expenses'));
+        $this->assertEquals(2300, (float) $d->json('data.expected_in_drawer'));
+
+        $b = $this->getJson('/api/restaurant/reports/business')->assertOk();
+        $this->assertEquals(4000, (float) $b->json('data.summary.totals.sales'));
+        $this->assertEquals(2300, (float) $b->json('data.drawer.expected_in_drawer'));
+        // 4000 sales - 1600 food cost - 5700 expenses
+        $this->assertEquals(-3300, (float) $b->json('data.summary.totals.net_profit'));
+    }
+}

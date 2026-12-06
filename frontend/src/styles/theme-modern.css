@@ -1,0 +1,64 @@
+/* ============================================================
+   Modern theme (used for restaurant shops).
+   Every rule is under html.theme-modern, which DashboardSwitch
+   sets only while a restaurant shop is selected. Other shop types
+   never get this class, so their look is unchanged.
+   ============================================================ */
+html.theme-modern {
+  --mp-accent: #f97316; --mp-accent-dark: #ea580c; --mp-accent-soft: #fff7ed; --mp-accent-soft-2: #ffedd5;
+  --mp-accent-border: #fed7aa; --mp-accent-text: #9a3412; --mp-radius: 14px;
+  --tm-side: #1c1b29; --tm-side-2: #262538; --tm-side-line: #33324a; --tm-text: #c9c7da; --tm-muted: #8e8ca6;
+  --tm-bg: #f4f5fa;
+}
+html.theme-modern body { font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+
+/* ---- Sidebar ---- */
+html.theme-modern aside.bg-emerald-900 { background: linear-gradient(180deg, var(--tm-side) 0%, #161521 100%) !important; box-shadow: 4px 0 24px rgba(15, 14, 30, .18); }
+html.theme-modern aside.w-40 { width: 12.5rem; }
+html.theme-modern aside nav { padding: 8px 8px !important; }
+html.theme-modern aside nav .nav-item > button { border-radius: 10px; margin: 2px 0; padding-top: 9px; padding-bottom: 9px; color: var(--tm-text); }
+html.theme-modern aside nav .nav-item > button span { font-size: 12.5px; letter-spacing: .1px; }
+html.theme-modern aside nav .nav-item > button.bg-emerald-700 { background: linear-gradient(135deg, #f97316, #e11d48) !important; color: #fff; box-shadow: 0 6px 16px rgba(249, 115, 22, .35); }
+html.theme-modern aside .hover\:bg-emerald-800:hover { background: rgba(255, 255, 255, .07) !important; }
+html.theme-modern aside .text-emerald-100, html.theme-modern aside .text-emerald-300 { color: var(--tm-muted) !important; }
+html.theme-modern aside .border-emerald-800 { border-color: var(--tm-side-line) !important; }
+html.theme-modern aside .bg-emerald-700 { background: #2f2d45; }
+html.theme-modern aside > div:first-child { background: var(--tm-side) !important; border-color: var(--tm-side-line) !important; height: 56px; }
+html.theme-modern aside > div:first-child .text-gray-800 { color: #fff !important; }
+html.theme-modern aside > div:first-child .bg-emerald-50 { background: rgba(249, 115, 22, .18) !important; color: #fdba74 !important; }
+html.theme-modern aside > div:first-child button:hover { background: rgba(255, 255, 255, .08) !important; }
+
+/* Fly-out sub-menus and tooltips */
+html.theme-modern .child-menu-container .bg-emerald-800, html.theme-modern .tooltip-container .bg-emerald-800 { background: var(--tm-side-2) !important; border-color: var(--tm-side-line) !important; border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 14, 30, .35); }
+html.theme-modern .child-menu-container .border-emerald-700 { border-color: var(--tm-side-line) !important; }
+html.theme-modern .child-menu-container .text-emerald-300, html.theme-modern .child-menu-container .text-emerald-200 { color: var(--tm-text) !important; }
+html.theme-modern .child-menu-container button { border-radius: 8px; padding-top: 7px; padding-bottom: 7px; }
+html.theme-modern .child-menu-container .hover\:bg-emerald-700:hover, html.theme-modern .child-menu-container .bg-emerald-700 { background: rgba(249, 115, 22, .2) !important; color: #fff !important; }
+
+/* ---- Header + tab bar ---- */
+html.theme-modern .bg-gray-50 { background-color: var(--tm-bg); }
+html.theme-modern .h-9.shadow-sm { height: 44px; box-shadow: 0 1px 0 #ececf3; }
+html.theme-modern .bg-emerald-900.border-b-2 { background: #fff !important; border-bottom: 1px solid #ececf3 !important; height: 34px !important; margin-top: 0 !important; padding-top: 4px; }
+html.theme-modern .bg-emerald-900.border-b-2 > div { font-size: 11.5px !important; color: #6b6a80 !important; border-radius: 9px 9px 0 0; padding: 0 12px; }
+html.theme-modern .bg-emerald-900.border-b-2 > div.bg-emerald-700 { background: var(--tm-bg) !important; color: #1c1b29 !important; border-color: #ececf3 !important; font-weight: 600; box-shadow: inset 0 3px 0 #f97316; }
+html.theme-modern .bg-emerald-900.border-b-2 .text-emerald-400 { color: #a6a4b8 !important; }
+html.theme-modern .text-emerald-600, html.theme-modern .text-emerald-700 { color: #ea580c !important; }
+
+/* ---- Shared list components ---- */
+html.theme-modern .action-bar { border-radius: 14px !important; border-color: #ececf3 !important; box-shadow: 0 1px 2px rgba(20, 20, 40, .04) !important; padding: 8px 10px !important; }
+html.theme-modern .action-btn { border-radius: 9px !important; padding: 6px 12px !important; font-size: 11.5px !important; }
+html.theme-modern .action-btn.add, html.theme-modern .action-btn.pay { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; border-color: transparent !important; }
+html.theme-modern .action-btn.edit, html.theme-modern .action-btn.refresh, html.theme-modern .action-btn.revert, html.theme-modern .action-btn.partial_pay { background: #fff !important; color: #3f3d56 !important; border: 1px solid #e3e2ee !important; }
+html.theme-modern .table-container { border-radius: 14px !important; border-color: #ececf3 !important; background: #fff; box-shadow: 0 1px 2px rgba(20, 20, 40, .04); }
+html.theme-modern .data-table { font-size: 12px !important; }
+html.theme-modern .data-table thead th { background: #f8f8fc !important; color: #6b6a80 !important; font-size: 10px !important; letter-spacing: .4px; text-transform: uppercase; padding: 9px 10px !important; border-bottom: 1px solid #ececf3 !important; }
+html.theme-modern .data-table tbody td { padding: 8px 10px !important; border-bottom: 1px solid #f2f2f7 !important; }
+html.theme-modern .data-table tbody tr:hover td { background: #fffaf5 !important; }
+
+/* ---- Module pages ---- */
+html.theme-modern .mp-card, html.theme-modern .mp-stat { border-color: #ececf3; box-shadow: 0 1px 2px rgba(20, 20, 40, .04), 0 8px 24px rgba(20, 20, 40, .04); }
+html.theme-modern .mp-tabs { background: #ecebf3; border-radius: 12px; }
+html.theme-modern .mp-tab { border-radius: 9px; padding: 6px 14px; }
+html.theme-modern .mp-input, html.theme-modern .mp-select { border-radius: 9px; border-color: #e3e2ee; height: 32px; }
+html.theme-modern .mp-btn { border-radius: 10px; }
+html.theme-modern .mp-btn-primary { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 4px 12px rgba(249, 115, 22, .3); }

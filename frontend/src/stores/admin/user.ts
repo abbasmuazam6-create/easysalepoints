@@ -13,7 +13,6 @@ export const useAdminUserStore = defineStore('adminUser', () => {
     error.value = null;
     try {
       const response = await adminApi.getUsers(params);
-      console.log('📥 Fetch users response:', response.data);
       
       // ✅ Extract data correctly
       const result = response.data;
@@ -31,8 +30,6 @@ export const useAdminUserStore = defineStore('adminUser', () => {
           per_page: result.data.per_page || 20,
         };
         
-        console.log('✅ Users loaded:', users.value.length);
-        console.log('📊 Pagination:', pagination.value);
       } else {
         console.warn('⚠️ Unexpected response format:', result);
         users.value = [];
@@ -52,10 +49,8 @@ export const useAdminUserStore = defineStore('adminUser', () => {
     loading.value = true;
     error.value = null;
     try {
-      console.log('📤 Creating user:', data);
       
       const response = await adminApi.createUser(data);
-      console.log('✅ Create response:', response.data);
       
       // ✅ Add new user to list
       const newUser = response.data?.data || response.data;
@@ -78,10 +73,8 @@ export const useAdminUserStore = defineStore('adminUser', () => {
     loading.value = true;
     error.value = null;
     try {
-      console.log(`📤 Updating user ${id}:`, data);
       
       const response = await adminApi.updateUser(id, data);
-      console.log('✅ Update response:', response.data);
       
       // ✅ Update user in list
       const updatedUser = response.data?.data || response.data;
@@ -104,10 +97,8 @@ export const useAdminUserStore = defineStore('adminUser', () => {
     loading.value = true;
     error.value = null;
     try {
-      console.log(`🗑️ Deleting user ${id}`);
       
       const response = await adminApi.deleteUser(id);
-      console.log('✅ Delete response:', response.data);
       
       // ✅ Remove user from list
       users.value = users.value.filter(u => u.id !== id);

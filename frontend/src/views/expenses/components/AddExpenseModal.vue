@@ -70,6 +70,7 @@
                 >
                   <option value="">Payment</option>
                   <option value="cash">Cash</option>
+                  <option value="drawer_cash">Drawer cash (from till)</option>
                   <option value="card">Card</option>
                   <option value="bank_transfer">Bank Transfer</option>
                   <option value="mobile">Mobile</option>
@@ -319,6 +320,8 @@ function resetForm() {
 }
 
 async function handleSubmit() {
+  if (loading.value) return;   // ✅ extra guard
+
   const hasError = expenses.value.some((exp, index) => {
     if (!exp.category.trim()) {
       error.value = `Expense ${index + 1}: Category is required`;
@@ -341,22 +344,17 @@ async function handleSubmit() {
   loading.value = true;
   error.value = '';
 
-  try {
-    const expensesData = expenses.value.map(exp => ({
-      category: exp.category.trim(),
-      description: exp.description.trim() || '',
-      amount: exp.amount,
-      expense_date: expenseDate.value,
-      payment_method: exp.payment_method || 'cash',
-      shop_id: shopStore.currentShopId,
-    }));
+  const expensesData = expenses.value.map(exp => ({
+    category: exp.category.trim(),
+    description: exp.description.trim() || '',
+    amount: exp.amount,
+    expense_date: expenseDate.value,
+    payment_method: exp.payment_method || 'cash',
+    shop_id: shopStore.currentShopId,
+  }));
 
-    emit('save', expensesData);
-  } catch (err: any) {
-    error.value = err.message || 'Failed to add expenses';
-  } finally {
-    loading.value = false;
-  }
+  emit('save', expensesData);
+  // ✅ NO finally — loading stays true until parent closes the modal
 }
 
 onMounted(() => {

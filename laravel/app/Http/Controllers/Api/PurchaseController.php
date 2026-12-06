@@ -36,9 +36,9 @@ class PurchaseController extends Controller
             if ($request->search) {
                 $search = $request->search;
                 $query->where(function ($q) use ($search) {
-                    $q->where('purchase_order_number', 'ILIKE', "%{$search}%")
+                    $q->whereLike('purchase_order_number', "%{$search}%")
                         ->orWhereHas('supplier', function ($sq) use ($search) {
-                            $sq->where('name', 'ILIKE', "%{$search}%");
+                            $sq->whereLike('name', "%{$search}%");
                         });
                 });
             }
@@ -499,6 +499,26 @@ public function store(Request $request)
         if ($balanceAmount > 0 && $request->supplier_id) {
             $this->updateSupplierBalance($shop->id, $request->supplier_id, $balanceAmount);
         }
+        // ✅ RECORD PAYMENT if amount_paid > 0
+if ($amountPaid > 0) {
+    Payment::create([
+        'shop_id'          => $shop->id,
+        'supplier_id'      => $purchase->supplier_id,
+        'user_id'          => $request->user()->id,
+
+        'payment_type'     => 'supplier_payment',
+        'status'           => 'completed',
+
+        'payable_type'     => Purchase::class,
+        'payable_id'       => $purchase->id,
+
+        'amount'           => $amountPaid,
+        'payment_method'   => $request->payment_method ?? 'cash',
+        'payment_date'     => $request->purchase_date ?? now()->toDateString(),
+        'reference_number' => 'PUR-' . $purchaseOrderNumber,
+        'notes'            => 'Payment made ' . $purchaseOrderNumber,
+    ]);
+}
 
         DB::commit();
 
@@ -617,6 +637,12 @@ public function store(Request $request)
             if (!$shop) {
                 return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
             }
+
+            // Stock-in bills from the Inventory module are changed / deleted only in Inventory (no-op for other purchases)
+            if ($this->isInventoryPurchase((int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill was created in Inventory › Stock-In. Change or delete it there. Payments can still be made here.'], 422);
+            }
+
 
             $purchase = Purchase::where('shop_id', $shop->id)->findOrFail($id);
 
@@ -1134,6 +1160,12 @@ public function destroy(Request $request, $id)
             return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
         }
 
+            // Stock-in bills from the Inventory module are changed / deleted only in Inventory (no-op for other purchases)
+            if ($this->isInventoryPurchase((int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill was created in Inventory › Stock-In. Change or delete it there. Payments can still be made here.'], 422);
+            }
+
+
         $purchase = Purchase::where('shop_id', $shop->id)->findOrFail($id);
 
         if ($purchase->status === 'cancelled') {
@@ -1223,6 +1255,9 @@ public function destroy(Request $request, $id)
                 ->whereIn('id', $ids)
                 ->get();
 
+            // Inventory stock-in bills are never bulk-deleted here (no-op for other purchases)
+            $purchases = $purchases->reject(fn ($p) => $this->isInventoryPurchase((int) $p->id))->values();
+
             $deletedCount = 0;
 
             foreach ($purchases as $purchase) {
@@ -1300,6 +1335,12 @@ public function destroy(Request $request, $id)
             if (!$shop) {
                 return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
             }
+
+            // Stock-in bills from the Inventory module are changed / deleted only in Inventory (no-op for other purchases)
+            if ($this->isInventoryPurchase((int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill was created in Inventory › Stock-In. Change or delete it there. Payments can still be made here.'], 422);
+            }
+
 
             $purchase = Purchase::where('shop_id', $shop->id)
                 ->withTrashed()
@@ -1381,6 +1422,12 @@ public function destroy(Request $request, $id)
                 return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
             }
 
+            // Stock-in bills from the Inventory module are changed / deleted only in Inventory (no-op for other purchases)
+            if ($this->isInventoryPurchase((int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill was created in Inventory › Stock-In. Change or delete it there. Payments can still be made here.'], 422);
+            }
+
+
             $purchase = Purchase::where('shop_id', $shop->id)
                 ->withTrashed()
                 ->findOrFail($id);
@@ -1444,4 +1491,11 @@ protected function resolveShop(Request $request): ?\App\Models\Shop
     
     return \App\Models\Shop::find($shopId);
 }
+
+    /** True when the purchase is a stock-in bill created by the Inventory module. */
+    protected function isInventoryPurchase(int $purchaseId): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('inventory_movements')
+            && DB::table('inventory_movements')->where('purchase_id', $purchaseId)->exists();
+    }
 }

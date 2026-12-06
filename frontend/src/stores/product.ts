@@ -33,21 +33,13 @@ export const useProductStore = defineStore('product', () => {
         error.value = null;
         try {
             const response = await productApi.getProducts(params);
-            console.log('📥 Product API response:', response.data);
 
             const result = response.data;
 
             if (result && result.success) {
                 const responseData = result.data;
-                console.log('📦 responseData structure:', {
-                    hasData: !!responseData,
-                    hasDataData: !!(responseData && responseData.data),
-                    isArray: Array.isArray(responseData?.data),
-                    dataLength: responseData?.data?.length,
-                });
                 
                 if (responseData && responseData.data && Array.isArray(responseData.data)) {
-                    console.log('✅ Assigning products from data.data:', responseData.data);
                     products.value = responseData.data;
                     pagination.value = {
                         current_page: responseData.current_page || 1,
@@ -56,7 +48,6 @@ export const useProductStore = defineStore('product', () => {
                         per_page: responseData.per_page || 20,
                     };
                 } else if (responseData && Array.isArray(responseData)) {
-                    console.log('✅ Assigning products from data (array):', responseData);
                     products.value = responseData;
                     pagination.value = {
                         current_page: 1,
@@ -65,7 +56,6 @@ export const useProductStore = defineStore('product', () => {
                         per_page: responseData.length,
                     };
                 } else {
-                    console.warn('❌ No products found, using empty array');
                     products.value = [];
                     pagination.value = {
                         current_page: 1,
@@ -79,8 +69,6 @@ export const useProductStore = defineStore('product', () => {
                     summary.value = result.summary;
                 }
 
-                console.log('✅ Products loaded:', products.value.length);
-                console.log('📊 Pagination:', pagination.value);
 
             } else {
                 error.value = result?.message || 'Failed to load products';
@@ -106,7 +94,6 @@ export const useProductStore = defineStore('product', () => {
         error.value = null;
         try {
             const response = await productApi.getAllWithTrashed(params);
-            console.log('📥 Products with deleted response:', response.data);
 
             const result = response.data;
 
@@ -139,8 +126,6 @@ export const useProductStore = defineStore('product', () => {
                     };
                 }
 
-                console.log('✅ Products with deleted loaded:', products.value.length);
-                console.log('📊 Pagination:', pagination.value);
 
             } else {
                 error.value = result?.message || 'Failed to load products';

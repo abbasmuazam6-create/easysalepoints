@@ -104,6 +104,25 @@ const router = createRouter({
         },
 
         // ============================================================
+        // RESTAURANT MODULE (menu entries only appear for restaurant shops)
+        // ============================================================
+        { path: 'restaurant/pos', name: 'RestaurantPOS', component: () => import('@/views/restaurant/POS.vue'), meta: { title: 'Restaurant POS' } },
+        { path: 'restaurant/orders', name: 'RestaurantOrders', component: () => import('@/views/restaurant/Orders.vue'), meta: { title: 'Orders' } },
+        { path: 'restaurant/kitchen', name: 'RestaurantKitchen', component: () => import('@/views/restaurant/Kitchen.vue'), meta: { title: 'Kitchen' } },
+        { path: 'restaurant/menu', name: 'RestaurantMenu', component: () => import('@/views/restaurant/Menu.vue'), meta: { title: 'Menu' } },
+        { path: 'restaurant/reports', name: 'RestaurantReports', component: () => import('@/views/restaurant/Reports.vue'), meta: { title: 'Restaurant Reports' } },
+        { path: 'restaurant/business-report', name: 'RestaurantBusinessReport', component: () => import('@/views/restaurant/BusinessReport.vue'), meta: { title: 'Business Report' } },
+        { path: 'restaurant/settings', name: 'RestaurantSettings', component: () => import('@/views/restaurant/Settings.vue'), meta: { title: 'Restaurant Settings' } },
+        // STAFF MODULE
+        { path: 'staff', name: 'StaffList', component: () => import('@/views/staff/StaffList.vue'), meta: { title: 'Staff' } },
+        { path: 'staff/attendance', name: 'StaffAttendance', component: () => import('@/views/staff/Attendance.vue'), meta: { title: 'Attendance' } },
+        { path: 'staff/salaries', name: 'StaffSalaries', component: () => import('@/views/staff/Salaries.vue'), meta: { title: 'Salaries' } },
+        // INVENTORY MODULE
+        { path: 'inventory', name: 'InventoryItems', component: () => import('@/views/inventory/StockItems.vue'), meta: { title: 'Stock Items' } },
+        { path: 'inventory/stock-in', name: 'InventoryStockIn', component: () => import('@/views/inventory/StockIn.vue'), meta: { title: 'Stock-In' } },
+        { path: 'inventory/history', name: 'InventoryHistory', component: () => import('@/views/inventory/History.vue'), meta: { title: 'Stock History' } },
+
+        // ============================================================
         // PRODUCTS
         // ============================================================
         {

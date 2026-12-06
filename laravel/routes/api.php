@@ -55,6 +55,8 @@ RateLimiter::for('api', function (Request $request) {
 // PUBLIC ROUTES (No Auth)
 // ============================================================
 Route::post('/login', [AuthController::class, 'login']);
+// Staff / rider mobile app login (username + password). Web login above is unchanged.
+Route::middleware('throttle:10,1')->post('/staff-app/login', [\App\Http\Controllers\Api\Staff\StaffAppAuthController::class, 'login']);
 
 // ============================================================
 // PROTECTED ROUTES (Requires Auth + Shop Context)
@@ -335,6 +337,17 @@ Route::middleware('permission:dashboard.delete')->delete('/dashboard/demands/{id
         Route::middleware('permission:reports.view')->get('/bottleneck-breaker', [ReportController::class, 'bottleneckBreaker']);
         Route::middleware('permission:reports.view')->get('/unit-variability', [ReportController::class, 'unitVariability']);
     });
+
+    // ============================================================
+    // RESTAURANT MODULE (only works for shops of type "restaurant")
+    // ============================================================
+    require __DIR__ . '/restaurant.php';
+
+    // STAFF MODULE (staff list, attendance, salaries) - general, any shop type
+    require __DIR__ . '/staff.php';
+
+    // INVENTORY MODULE (stock items, stock-in bills, wastage, recipes) - general, any shop type
+    require __DIR__ . '/inventory.php';
 
     // ============================================================
     // ✅ ADMIN ROUTES (Super Admin only)

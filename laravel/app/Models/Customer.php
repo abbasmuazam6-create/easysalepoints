@@ -121,10 +121,10 @@ class Customer extends Model
 public function scopeSearch($query, $search)
 {
     return $query->where(function ($q) use ($search) {
-        $q->where('name', 'ILIKE', "%{$search}%")
-          ->orWhere('phone', 'ILIKE', "%{$search}%")
-          ->orWhere('email', 'ILIKE', "%{$search}%")
-          ->orWhere('address', 'ILIKE', "%{$search}%");
+        $q->whereLike('name', "%{$search}%")
+          ->orWhereLike('phone', "%{$search}%")
+          ->orWhereLike('email', "%{$search}%")
+          ->orWhereLike('address', "%{$search}%");
     });
 }
 }

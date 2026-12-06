@@ -161,6 +161,12 @@ class CustomerReceiptController extends Controller
                 return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
             }
 
+
+            // Restaurant udhaar bills are managed from Restaurant > Orders (no-op for every other sale)
+            if ($this->isRestaurantKhataSale($shop->id, (int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill came from the restaurant POS. Cancel or change it from Restaurant > Orders. Payments can still be received here.'], 422);
+            }
+
             $sale = Sale::where('shop_id', $shop->id)->with('items')->findOrFail($id);
 
             if ($sale->status === 'cancelled') {
@@ -768,6 +774,12 @@ class CustomerReceiptController extends Controller
                 return response()->json(['success' => false, 'message' => 'No shop selected'], 422);
             }
 
+
+            // Restaurant udhaar bills are managed from Restaurant > Orders (no-op for every other sale)
+            if ($this->isRestaurantKhataSale($shop->id, (int) $id)) {
+                return response()->json(['success' => false, 'message' => 'This bill came from the restaurant POS. Cancel or change it from Restaurant > Orders. Payments can still be received here.'], 422);
+            }
+
             $receipt = Sale::where('shop_id', $shop->id)
                 ->with('items')
                 ->findOrFail($id);
@@ -925,6 +937,11 @@ class CustomerReceiptController extends Controller
                     ->find($id);
 
                 if (!$receipt) {
+                    continue;
+                }
+
+                // Restaurant udhaar bills are cancelled from Restaurant > Orders, never here
+                if ($this->isRestaurantKhataSale($shop->id, (int) $receipt->id)) {
                     continue;
                 }
 
@@ -1103,5 +1120,12 @@ class CustomerReceiptController extends Controller
         }
         
         return Shop::find($shopId);
+    }
+
+    /** True when this sale is the mirror of a restaurant udhaar bill (restaurant module). */
+    protected function isRestaurantKhataSale(int $shopId, int $saleId): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('restaurant_orders')
+            && DB::table('restaurant_orders')->where('shop_id', $shopId)->where('sale_id', $saleId)->exists();
     }
 }

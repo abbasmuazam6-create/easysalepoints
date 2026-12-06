@@ -32,7 +32,6 @@ const chartWrapper = ref<HTMLDivElement | null>(null);
 onMounted(async () => {
   try {
     const d3 = await import('d3');
-    console.log('✅ D3 loaded successfully');
     // Render chart here
   } catch (error) {
     console.warn('⚠️ D3 not available, showing placeholder');

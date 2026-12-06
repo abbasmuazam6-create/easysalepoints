@@ -36,10 +36,10 @@ public function index(Request $request)
         if ($request->search) {
             $searchTerm = $request->search;
             $query->where(function ($q) use ($searchTerm) {
-                $q->where('name', 'ILIKE', "%{$searchTerm}%")
-                  ->orWhere('sku', 'ILIKE', "%{$searchTerm}%")
-                  ->orWhere('barcode', 'ILIKE', "%{$searchTerm}%")
-                  ->orWhere('vehicle', 'ILIKE', "%{$searchTerm}%");
+                $q->whereLike('name', "%{$searchTerm}%")
+                  ->orWhereLike('sku', "%{$searchTerm}%")
+                  ->orWhereLike('barcode', "%{$searchTerm}%")
+                  ->orWhereLike('vehicle', "%{$searchTerm}%");
             });
         }
 
