@@ -279,4 +279,29 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         // 4000 sales - 1600 food cost - 5700 expenses
         $this->assertEquals(-3300, (float) $b->json('data.summary.totals.net_profit'));
     }
+
+    public function test_udhaar_received_in_customer_receipts_is_no_longer_due(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000);
+        $customerId = $this->makeCustomer($shopId);
+
+        $order = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+            'payment' => ['method' => 'credit', 'customer_id' => $customerId],
+        ])->assertStatus(201)->json('data');
+
+        $this->assertEquals(1000, (float) $this->getJson('/api/restaurant/dashboard')->json('data.money.udhaar_outstanding'));
+
+        // Part payment, then the rest (existing Customer Receipts endpoints)
+        $this->postJson('/api/customer-receipts/partial-pay', ['receiptPayments' => [['receiptId' => $order['sale_id'], 'amount' => 400]], 'paymentMethod' => 'cash'])->assertOk();
+        $row = collect($this->getJson('/api/restaurant/orders?khata=1&all_dates=1')->json('data'))->firstWhere('id', $order['id']);
+        $this->assertEquals(600, (float) $row['khata_balance']);
+
+        $this->postJson('/api/customer-receipts/pay', ['receiptIds' => [$order['sale_id']], 'paymentMethod' => 'cash'])->assertOk();
+        $this->assertCount(0, $this->getJson('/api/restaurant/orders?khata=1&all_dates=1')->json('data'));
+        $this->assertEquals(0, (float) $this->getJson('/api/restaurant/dashboard')->json('data.money.udhaar_outstanding'));
+        $this->assertEquals(0, (float) $this->getJson('/api/restaurant/reports/business')->json('data.udhaar.outstanding'));
+    }
 }

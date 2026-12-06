@@ -243,11 +243,13 @@ const counts = computed<Record<string, number>>(() => ({
   '': orders.value.length,
   open: orders.value.filter((o) => o.status === 'open').length,
 }));
+// Udhaar bills count as "received" only for the part the customer has actually paid
+const udhaarDue = computed(() => sum((o) => (o.status === 'paid' ? Number(o.khata_balance || 0) : 0), filtered.value));
 const listTotals = computed(() => ({
-  customer_name: status.value === 'khata' ? 'Due ' + fmt(sum((o) => Number(o.khata_balance || 0), filtered.value)) : '',
+  customer_name: status.value === 'khata' ? 'Due ' + fmt(udhaarDue.value) : '',
   total: fmt(totals.value.total),
-  payment_method: 'Paid ' + fmt(totals.value.paid),
-  status: 'Unpaid ' + fmt(totals.value.open),
+  payment_method: 'Received ' + fmt(Math.max(0, totals.value.paid - udhaarDue.value)),
+  status: 'Unpaid ' + fmt(totals.value.open) + (udhaarDue.value > 0 ? ' · Udhaar due ' + fmt(udhaarDue.value) : ''),
 }));
 const totals = computed(() => {
   const live = filtered.value.filter((o) => o.status !== 'cancelled');

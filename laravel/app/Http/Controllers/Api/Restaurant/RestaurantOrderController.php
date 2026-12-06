@@ -74,11 +74,14 @@ class RestaurantOrderController extends RestaurantBaseController
         // Khata status of udhaar bills (from the mirrored sales row that Customer Receipts uses)
         $saleIds = $orders->pluck('sale_id')->filter()->values();
         if ($saleIds->isNotEmpty()) {
-            $sales = DB::table('sales')->whereIn('id', $saleIds)->get(['id', 'paid', 'balance', 'deleted_at'])->keyBy('id');
+            // Due = total - paid. (Customer Receipts updates `paid` when money is received and
+            // works the due amount out the same way; the stored `balance` column is not updated.)
+            $sales = DB::table('sales')->whereIn('id', $saleIds)->get(['id', 'total', 'paid', 'deleted_at'])->keyBy('id');
             foreach ($orders as $o) {
                 if ($o->sale_id && isset($sales[$o->sale_id])) {
-                    $o->setAttribute('khata_paid', (float) $sales[$o->sale_id]->paid);
-                    $o->setAttribute('khata_balance', (float) $sales[$o->sale_id]->balance);
+                    $sale = $sales[$o->sale_id];
+                    $o->setAttribute('khata_paid', round((float) $sale->paid, 2));
+                    $o->setAttribute('khata_balance', $sale->deleted_at ? 0.0 : round(max(0, (float) $sale->total - (float) $sale->paid), 2));
                 }
             }
         }
@@ -595,7 +598,8 @@ class RestaurantOrderController extends RestaurantBaseController
         if ($sale->customer_id) {
             $customer = Customer::where('shop_id', $order->shop_id)->lockForUpdate()->find($sale->customer_id);
             if ($customer) {
-                $customer->balance = (float) ($customer->balance ?? 0) - (float) $sale->balance;
+                $due = max(0, (float) $sale->total - (float) $sale->paid);
+                $customer->balance = (float) ($customer->balance ?? 0) - $due;
                 $customer->save();
             }
         }

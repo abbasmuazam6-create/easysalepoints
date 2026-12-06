@@ -199,9 +199,10 @@ class RestaurantReportController extends RestaurantBaseController
             ->groupBy('i.name')->orderByDesc('amount')->limit(6)->get();
 
         // Udhaar outstanding from restaurant bills (still unpaid in Customer Receipts)
+        // Due = total - paid (Customer Receipts updates `paid`, not the stored balance column)
         $udhaar = (float) DB::table('sales')->where('shop_id', $shop->id)->whereNull('deleted_at')
             ->whereIn('id', Order::where('shop_id', $shop->id)->whereNotNull('sale_id')->pluck('sale_id'))
-            ->sum('balance');
+            ->selectRaw('COALESCE(SUM(GREATEST(total - paid, 0)), 0) as due')->value('due');
 
         $lowStock = [];
         if ($hasInv) {
@@ -322,10 +323,12 @@ class RestaurantReportController extends RestaurantBaseController
         $udhaarCollected = $saleIds->isEmpty() ? 0.0 : (float) DB::table('payments')->where('shop_id', $sid)
             ->where('payable_type', \App\Models\Sale::class)->whereIn('payable_id', $saleIds)
             ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)->sum('amount');
-        $udhaarOutstanding = $saleIds->isEmpty() ? 0.0 : (float) DB::table('sales')->whereIn('id', $saleIds)->whereNull('deleted_at')->sum('balance');
+        // Due = total - paid (Customer Receipts updates `paid`, not the stored balance column)
+        $udhaarOutstanding = $saleIds->isEmpty() ? 0.0 : (float) DB::table('sales')->whereIn('id', $saleIds)->whereNull('deleted_at')
+            ->selectRaw('COALESCE(SUM(GREATEST(total - paid, 0)), 0) as due')->value('due');
         $topDebtors = $saleIds->isEmpty() ? collect() : DB::table('sales as s')->join('customers as c', 'c.id', '=', 's.customer_id')
-            ->whereIn('s.id', $saleIds)->whereNull('s.deleted_at')->where('s.balance', '>', 0)
-            ->select('c.name', 'c.phone', DB::raw('SUM(s.balance) as due'), DB::raw('COUNT(*) as bills'))
+            ->whereIn('s.id', $saleIds)->whereNull('s.deleted_at')->whereRaw('s.total - s.paid > 0.005')
+            ->select('c.name', 'c.phone', DB::raw('SUM(s.total - s.paid) as due'), DB::raw('COUNT(*) as bills'))
             ->groupBy('c.id', 'c.name', 'c.phone')->orderByDesc('due')->limit(10)->get();
 
         // ---- Purchases (stock-in bills) and supplier dues
