@@ -399,8 +399,7 @@ const INVENTORY_MENU_ITEM = {
   icon: 'fa-solid fa-boxes-stacked',
   children: [
     { id: 'inv-items', label: 'Stock Items', tabLabel: 'Stock Items', icon: 'fa-solid fa-box-open', path: '/dashboard/inventory', component: markRaw(InventoryStockItems) },
-    { id: 'inv-stock-in', label: 'Stock-In (Purchase)', tabLabel: 'Stock-In', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: markRaw(InventoryStockIn) },
-    { id: 'purchases-list', label: 'Supplier Bills', tabLabel: 'Bills List', icon: 'fa-solid fa-receipt', path: '/dashboard/purchases', component: markRaw(Purchases) },
+    { id: 'inv-stock-in', label: 'Purchases & Stock-In', tabLabel: 'Purchases', icon: 'fa-solid fa-truck-ramp-box', path: '/dashboard/inventory/stock-in', component: markRaw(InventoryStockIn) },
     { id: 'inv-history', label: 'History & Wastage', tabLabel: 'Stock History', icon: 'fa-solid fa-clock-rotate-left', path: '/dashboard/inventory/history', component: markRaw(InventoryHistory) },
   ],
 };
@@ -412,7 +411,7 @@ const INVENTORY_MENU_ITEM = {
 const RESTAURANT_MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(DashboardSwitch) },
   { id: 'rest-pos', label: 'New Order (POS)', tabLabel: 'POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
-  { id: 'rest-orders', label: 'Orders & Bills', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
+  { id: 'rest-orders', label: 'Orders & Payments', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
   { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
   { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
   INVENTORY_MENU_ITEM,
@@ -423,7 +422,6 @@ const RESTAURANT_MENU_ITEMS = [
     icon: 'fa-solid fa-book',
     children: [
       { id: 'customers-list', label: 'Customers', tabLabel: 'Customers List', icon: 'fa-regular fa-user', path: '/dashboard/customers', component: markRaw(Customers) },
-      { id: 'customers-receipts', label: 'Receive payment', tabLabel: 'Customer Receipts', icon: 'fa-regular fa-credit-card', path: '/dashboard/customers/receipts', component: markRaw(CustomerReceipts) },
       { id: 'suppliers', label: 'Suppliers', tabLabel: 'Suppliers', icon: 'fa-solid fa-truck', path: '/dashboard/suppliers', component: markRaw(Suppliers) },
     ],
   },

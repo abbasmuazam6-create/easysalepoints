@@ -49,6 +49,10 @@ class RestaurantOrderController extends RestaurantBaseController
         if ($request->filled('status')) {
             $q->whereIn('status', explode(',', $request->status));
         }
+        // Udhaar bills (on a customer's khata), any date
+        if ($request->boolean('khata')) {
+            $q->whereNotNull('sale_id')->where('status', 'paid');
+        }
         if ($request->filled('kitchen_status')) {
             $q->whereIn('kitchen_status', explode(',', $request->kitchen_status));
         }
@@ -65,7 +69,24 @@ class RestaurantOrderController extends RestaurantBaseController
         }
 
         $sort = $request->input('sort', 'desc') === 'asc' ? 'asc' : 'desc';
-        return $this->ok($q->orderBy('id', $sort)->limit(500)->get());
+        $orders = $q->orderBy('id', $sort)->limit(500)->get();
+
+        // Khata status of udhaar bills (from the mirrored sales row that Customer Receipts uses)
+        $saleIds = $orders->pluck('sale_id')->filter()->values();
+        if ($saleIds->isNotEmpty()) {
+            $sales = DB::table('sales')->whereIn('id', $saleIds)->get(['id', 'paid', 'balance', 'deleted_at'])->keyBy('id');
+            foreach ($orders as $o) {
+                if ($o->sale_id && isset($sales[$o->sale_id])) {
+                    $o->setAttribute('khata_paid', (float) $sales[$o->sale_id]->paid);
+                    $o->setAttribute('khata_balance', (float) $sales[$o->sale_id]->balance);
+                }
+            }
+        }
+        if ($request->boolean('khata') && !$request->boolean('include_settled')) {
+            $orders = $orders->filter(fn ($o) => (float) ($o->khata_balance ?? 0) > 0)->values();
+        }
+
+        return $this->ok($orders);
     }
 
     public function show(Request $request, $id)

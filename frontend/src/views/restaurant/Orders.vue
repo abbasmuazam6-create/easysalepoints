@@ -18,7 +18,7 @@
           {{ s.label }}<span v-if="counts[s.key]"> ({{ counts[s.key] }})</span>
         </button>
       </div>
-      <input v-model="date" type="date" class="mp-input" :disabled="status === 'open'" @change="load" />
+      <input v-model="date" type="date" class="mp-input" :disabled="status === 'open' || status === 'khata'" @change="load" />
       <select v-model="orderType" class="mp-select">
         <option value="">All types</option>
         <option v-for="(l, k) in ORDER_TYPE_LABELS" :key="k" :value="k">{{ l }}</option>
@@ -61,6 +61,9 @@
         <template #col-total="{ item }"><b>{{ fmt(item.total) }}</b></template>
         <template #col-payment_method="{ item }">
           {{ item.status === 'paid' ? methodLabel(item.payment_method) : '—' }}
+          <span v-if="item.khata_balance !== undefined" class="mp-badge" :class="item.khata_balance > 0 ? 'mp-badge-red' : 'mp-badge-green'" style="margin-left: 3px">
+            {{ item.khata_balance > 0 ? 'Due ' + fmt(item.khata_balance) : 'Settled' }}
+          </span>
           <div v-if="item.payment_reference" class="mp-muted" style="font-size: 10px">{{ item.payment_reference }}</div>
         </template>
         <template #col-status="{ item }">
@@ -72,6 +75,7 @@
           <button class="mp-act mp-act-edit" title="Print bill" @click="reprint(item, 'receipt')">Bill</button>
           <button class="mp-act mp-act-edit" title="Print KOT" @click="reprint(item, 'kot')">KOT</button>
           <button v-if="item.status === 'open'" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
+          <button v-if="(item.khata_balance || 0) > 0" class="mp-act mp-act-pay" @click="startReceive(item)">Receive</button>
           <button v-if="item.status !== 'cancelled'" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
         </template>
       </ListTable>
@@ -124,6 +128,27 @@
       </template>
     </AppModal>
 
+    <!-- Receive udhaar payment -->
+    <AppModal :model-value="!!receiveOrder" :title="receiveOrder ? `Receive udhaar · Token #${receiveOrder.token_label}` : ''" size="sm" @update:model-value="receiveOrder = null">
+      <template v-if="receiveOrder">
+        <div class="mp-line"><span>Customer</span><b>{{ receiveOrder.customer_name || '—' }}</b></div>
+        <div class="mp-line"><span>Bill total</span><span>{{ fmt(receiveOrder.total) }}</span></div>
+        <div class="mp-line"><span>Already received</span><span>{{ fmt(receiveOrder.khata_paid || 0) }}</span></div>
+        <div class="mp-line" style="font-weight: 800"><span>Still due</span><span style="color: #dc2626">{{ fmt(receiveOrder.khata_balance || 0) }}</span></div>
+        <div class="mp-grid-2" style="margin-top: 10px">
+          <div class="mp-field"><label class="mp-label">Amount received</label><input v-model.number="receiveAmount" type="number" min="1" class="mp-input" /></div>
+          <div class="mp-field">
+            <label class="mp-label">Method</label>
+            <select v-model="receiveMethod" class="mp-select"><option v-for="m in methods" :key="m.key" :value="m.key">{{ m.label }}</option></select>
+          </div>
+        </div>
+        <p class="mp-muted" style="margin-top: 6px">Saved on the customer's ledger, same as Customers › Receipts.</p>
+      </template>
+      <template #footer>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy || !receiveAmount || receiveAmount > (receiveOrder?.khata_balance || 0) + 0.001" @click="confirmReceive">Receive {{ fmt(receiveAmount || 0) }}</button>
+      </template>
+    </AppModal>
+
     <!-- Cancel -->
     <AppModal :model-value="!!cancelOrder" :title="cancelOrder ? `Cancel token #${cancelOrder.token_label}` : ''" size="sm" @update:model-value="cancelOrder = null">
       <div class="mp-field">
@@ -159,9 +184,10 @@ const statusTabs = [
   { key: 'open', label: 'Unpaid (running)' },
   { key: 'paid', label: 'Paid' },
   { key: 'cancelled', label: 'Cancelled' },
+  { key: 'khata', label: 'Udhaar to collect' },
 ];
 const actions = [
-  { key: 'pay', label: 'Pay selected', event: 'pay-selected', requiresSelection: true },
+  { key: 'pay', label: 'Pay / receive', event: 'pay-selected', requiresSelection: true },
   { key: 'print', label: 'Print bills', class: 'edit', event: 'print-bills', requiresSelection: true },
   { key: 'kot', label: 'Print KOTs', class: 'edit', event: 'print-kots', requiresSelection: true },
 ];
@@ -218,6 +244,7 @@ const counts = computed<Record<string, number>>(() => ({
   open: orders.value.filter((o) => o.status === 'open').length,
 }));
 const listTotals = computed(() => ({
+  customer_name: status.value === 'khata' ? 'Due ' + fmt(sum((o) => Number(o.khata_balance || 0), filtered.value)) : '',
   total: fmt(totals.value.total),
   payment_method: 'Paid ' + fmt(totals.value.paid),
   status: 'Unpaid ' + fmt(totals.value.open),
@@ -234,9 +261,15 @@ const totals = computed(() => {
 async function load() {
   loading.value = true;
   try {
-    const params: Record<string, any> = { status: status.value || undefined };
-    if (status.value === 'open') params.all_dates = 1;
-    else params.date = date.value;
+    const params: Record<string, any> = {};
+    if (status.value === 'khata') {
+      params.khata = 1;
+      params.all_dates = 1;
+    } else {
+      params.status = status.value || undefined;
+      if (status.value === 'open') params.all_dates = 1;
+      else params.date = date.value;
+    }
     orders.value = (await restaurantApi.getOrders(params)).data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load orders'), 'error');
@@ -269,6 +302,8 @@ function bulkPrint(type: 'receipt' | 'kot') {
 }
 
 function paySelected() {
+  const due = selectedRows.value.filter((o) => (o.khata_balance || 0) > 0);
+  if (due.length && !selectedRows.value.some((o) => o.status === 'open')) return startReceive(due[0]);
   const open = selectedRows.value.filter((o) => o.status === 'open');
   if (!open.length) return showToast('Select an unpaid order', 'warning');
   if (open.length > 1) showToast('Paying one order at a time; starting with the first selected', 'info');
@@ -300,6 +335,31 @@ async function confirmPay() {
     load();
   } catch (e) {
     showToast(apiError(e, 'Payment failed'), 'error');
+  } finally {
+    busy.value = false;
+  }
+}
+
+const receiveOrder = ref<RestaurantOrder | null>(null);
+const receiveAmount = ref<number>(0);
+const receiveMethod = ref('cash');
+function startReceive(o: RestaurantOrder) {
+  receiveOrder.value = o;
+  receiveAmount.value = Number(o.khata_balance || 0);
+  receiveMethod.value = 'cash';
+}
+async function confirmReceive() {
+  const o = receiveOrder.value;
+  if (!o || !o.sale_id) return;
+  busy.value = true;
+  try {
+    const full = Math.abs(Number(receiveAmount.value) - Number(o.khata_balance || 0)) < 0.01;
+    await restaurantApi.receiveKhata(o.sale_id, Number(receiveAmount.value), receiveMethod.value, full);
+    showToast(`Received ${fmt(receiveAmount.value)} from ${o.customer_name || 'customer'}`, 'success');
+    receiveOrder.value = null;
+    load();
+  } catch (e) {
+    showToast(apiError(e, 'Could not save the payment'), 'error');
   } finally {
     busy.value = false;
   }

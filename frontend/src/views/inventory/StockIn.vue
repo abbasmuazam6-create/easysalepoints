@@ -8,6 +8,7 @@
       @toggle-all="toggleAll"
       @refresh="load"
       @add="openNew"
+      @pay-selected="paySelected"
       @delete="bulkDelete"
     />
 
@@ -20,7 +21,7 @@
         <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
       </select>
       <input v-model="search" class="mp-input" style="min-width: 200px" placeholder="Bill no, item…" />
-      <span class="mp-muted">Pay the remaining balance in <b>Supplier Bills</b> (full or half payment).</span>
+      <span class="mp-muted">Buying stock and paying suppliers happen here (full or part payment).</span>
     </div>
 
     <div class="mp-grow">
@@ -54,10 +55,32 @@
           <span v-else class="mp-badge mp-badge-green">Paid</span>
         </template>
         <template #actions="{ item }">
+          <button v-if="Number(item.balance) > 0" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
+          <button v-if="Number(item.paid) > 0" class="mp-act mp-act-warn" title="Undo the payments of this bill" @click="revert(item)">Undo pay</button>
           <button class="mp-act mp-act-delete" title="Delete bill and take the stock back out" @click="removeBills([item])">Delete</button>
         </template>
       </ListTable>
     </div>
+
+    <!-- Pay supplier -->
+    <AppModal :model-value="!!payBill" :title="payBill ? `Pay supplier · ${payBill.purchase_order_number}` : ''" size="sm" @update:model-value="payBill = null">
+      <template v-if="payBill">
+        <div class="mp-line"><span>Supplier</span><b>{{ payBill.supplier?.name || 'Cash purchase' }}</b></div>
+        <div class="mp-line"><span>Bill total</span><span>{{ money(payBill.total) }}</span></div>
+        <div class="mp-line"><span>Already paid</span><span>{{ money(payBill.paid) }}</span></div>
+        <div class="mp-line" style="font-weight: 800"><span>Still due</span><span style="color: #dc2626">{{ money(payBill.balance) }}</span></div>
+        <div class="mp-grid-2" style="margin-top: 10px">
+          <div class="mp-field"><label class="mp-label">Amount</label><input v-model.number="payAmount" type="number" min="1" class="mp-input" /></div>
+          <div class="mp-field">
+            <label class="mp-label">Method</label>
+            <select v-model="payMethod" class="mp-select"><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option></select>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy || !payAmount || payAmount > Number(payBill?.balance || 0) + 0.001" @click="confirmPay">Pay {{ money(payAmount || 0) }}</button>
+      </template>
+    </AppModal>
 
     <!-- New stock-in -->
     <AppModal v-model="showNew" title="New stock-in (supplier bill)" size="xl">
@@ -131,7 +154,8 @@ interface Line { product_id: number | null; quantity: number; unit_cost: number 
 const { showToast } = useToastStore();
 const today = todayIso();
 const actions = [
-  { key: 'add', label: '+ New stock-in', event: 'add' },
+  { key: 'add', label: '+ New purchase / stock-in', event: 'add' },
+  { key: 'pay', label: 'Pay supplier', event: 'pay-selected', requiresSelection: true },
   { key: 'delete', label: 'Delete', event: 'delete', requiresSelection: true },
 ];
 const columns = [
@@ -237,6 +261,45 @@ async function save() {
     showToast(apiError(e), 'error');
   } finally {
     busy.value = false;
+  }
+}
+
+const payBill = ref<any | null>(null);
+const payAmount = ref(0);
+const payMethod = ref('cash');
+function startPay(b: any) {
+  payBill.value = b;
+  payAmount.value = Number(b.balance);
+  payMethod.value = 'cash';
+}
+function paySelected() {
+  const due = selectedRows.value.filter((b: any) => Number(b.balance) > 0);
+  if (!due.length) return showToast('Selected bills are already paid', 'info');
+  startPay(due[0]);
+}
+async function confirmPay() {
+  const b = payBill.value;
+  if (!b) return;
+  busy.value = true;
+  try {
+    await inventoryApi.payBill(b.id, Number(payAmount.value), Number(b.balance), payMethod.value, today);
+    showToast(`Paid ${money(payAmount.value)} to ${b.supplier?.name || 'supplier'}`, 'success');
+    payBill.value = null;
+    load();
+  } catch (e) {
+    showToast(apiError(e, 'Payment failed'), 'error');
+  } finally {
+    busy.value = false;
+  }
+}
+async function revert(b: any) {
+  if (!window.confirm(`Undo the payments of ${b.purchase_order_number}? The amount goes back on the supplier khata.`)) return;
+  try {
+    await inventoryApi.revertBillPayments(b.id);
+    showToast('Payments undone', 'success');
+    load();
+  } catch (e) {
+    showToast(apiError(e), 'error');
   }
 }
 

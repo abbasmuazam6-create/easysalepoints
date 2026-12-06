@@ -47,6 +47,12 @@ export const inventoryApi = {
   recipe: (owner_type: string, owner_id: number) => api.get('/inventory/recipes', { params: { owner_type, owner_id } }),
   saveRecipe: (owner_type: string, owner_id: number, lines: RecipeLine[]) =>
     api.put('/inventory/recipes', { owner_type, owner_id, lines: lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, notes: l.notes || null })) }),
+  // Supplier bill payments through the existing Purchases endpoints (same ledger as before)
+  payBill: (billId: number, amount: number, balance: number, paymentMethod: string, date?: string) =>
+    Math.abs(amount - balance) < 0.01
+      ? api.post('/purchases/pay', { billIds: [billId], paymentMethod, date })
+      : api.post('/purchases/partial-pay', { billPayments: [{ billId, amount }], paymentMethod, date }),
+  revertBillPayments: (billId: number) => api.post(`/purchases/${billId}/revert`),
   // existing general suppliers module
   suppliers: (search = '') => api.get('/suppliers', { params: { search, per_page: 100 } }),
 };

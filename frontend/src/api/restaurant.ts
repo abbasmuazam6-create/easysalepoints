@@ -116,6 +116,8 @@ export interface RestaurantOrder {
   paid_at?: string | null;
   customer_id?: number | null;
   sale_id?: number | null;
+  khata_paid?: number;
+  khata_balance?: number;
   cancel_reason?: string | null;
   receipt_print_count: number;
   kot_print_count: number;
@@ -193,6 +195,12 @@ export const restaurantApi = {
   // Customers (existing general module) for udhaar
   searchCustomers: (search: string) => api.get('/customers', { params: { search, per_page: 10 } }),
   createCustomer: (data: { name: string; phone?: string | null; address?: string | null }) => api.post('/customers', data),
+
+  // Udhaar bills: receive payment through the existing Customer Receipts endpoints
+  receiveKhata: (saleId: number, amount: number, paymentMethod: string, fullBalance: boolean) =>
+    fullBalance
+      ? api.post('/customer-receipts/pay', { receiptIds: [saleId], paymentMethod })
+      : api.post('/customer-receipts/partial-pay', { receiptPayments: [{ receiptId: saleId, amount }], paymentMethod }),
 
   // Reports
   getSummary: (params?: { from?: string; to?: string }) => api.get('/restaurant/reports/summary', { params }),
