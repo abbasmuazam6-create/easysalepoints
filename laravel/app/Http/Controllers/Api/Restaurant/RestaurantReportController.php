@@ -19,7 +19,29 @@ class RestaurantReportController extends RestaurantBaseController
         if (!$shop) return $this->notRestaurant();
 
         $from = $request->input('from', now()->toDateString());
-        return $this->ok($this->summaryData($shop, $from, $request->input('to', $from)));
+        $to = $request->input('to', $from);
+        $data = $this->summaryData($shop, $from, $to);
+        $data['previous'] = $this->previousPeriod($shop, $from, $to);
+        return $this->ok($data);
+    }
+
+    /**
+     * Totals for the period of the same length just before [from, to],
+     * e.g. 1-7 Dec is compared with 24-30 Nov. Used for "up 12% vs before".
+     */
+    protected function previousPeriod(\App\Models\Shop $shop, string $from, string $to): ?array
+    {
+        try {
+            $f = \Carbon\Carbon::parse($from)->startOfDay();
+            $t = \Carbon\Carbon::parse($to)->startOfDay();
+            $days = $f->diffInDays($t) + 1;
+            $pTo = $f->copy()->subDay();
+            $pFrom = $pTo->copy()->subDays($days - 1);
+            $prev = $this->summaryData($shop, $pFrom->toDateString(), $pTo->toDateString());
+            return ['from' => $prev['from'], 'to' => $prev['to'], 'days' => $days, 'totals' => $prev['totals']];
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /** All summary figures for a period (used by the Reports page and the Business report). */
@@ -61,7 +83,7 @@ class RestaurantReportController extends RestaurantBaseController
             ->select('i.name', DB::raw('SUM(i.quantity) as qty'), DB::raw('SUM(i.line_total) as amount'), DB::raw('SUM(i.unit_cost * i.quantity) as cost'))
             ->groupBy('i.name')->orderByDesc('amount')->limit(200)->get();
 
-        $byDay = (clone $paid)->selectRaw('DATE(restaurant_orders.business_date) as d, COUNT(*) as orders, SUM(restaurant_orders.total) as sales, SUM(restaurant_orders.cost_total) as food_cost')
+        $byDay = (clone $paid)->selectRaw('DATE(restaurant_orders.business_date) as d, COUNT(*) as orders, SUM(restaurant_orders.total) as sales, SUM(restaurant_orders.tax_amount) as tax, SUM(restaurant_orders.cost_total) as food_cost')
             ->groupBy(DB::raw('DATE(restaurant_orders.business_date)'))->orderBy('d')->get();
 
         $cancelled = $base()->where('restaurant_orders.status', 'cancelled')
@@ -81,6 +103,11 @@ class RestaurantReportController extends RestaurantBaseController
             ->groupBy(fn ($r) => trim((string) $r->category) !== '' ? $r->category : ($r->name ?: 'Other'))
             ->map(fn ($rows, $label) => ['category' => $label, 'amount' => round((float) $rows->sum('amount'), 2)])
             ->sortByDesc('amount')->values();
+
+        $expensesByDay = (clone $expenseQuery)
+            ->selectRaw('DATE(expense_date) as d, SUM(amount) as amount')
+            ->groupBy(DB::raw('DATE(expense_date)'))->pluck('amount', 'd')
+            ->mapWithKeys(fn ($v, $d) => [substr((string) $d, 0, 10) => round((float) $v, 2)]);
 
         // Kitchen wastage (Inventory module), valued at average cost
         $wastage = \Illuminate\Support\Facades\Schema::hasTable('inventory_movements')
@@ -120,6 +147,7 @@ class RestaurantReportController extends RestaurantBaseController
             'top_items' => $topItems,
             'by_day' => $byDay,
             'expenses_by_category' => $expensesByCategory,
+            'expenses_by_day' => $expensesByDay,
             'drawer' => $this->drawer($shop->id, $from, $to),
             'cancelled' => ['orders' => (int) $cancelled->orders, 'amount' => (float) $cancelled->amount],
             'open' => ['orders' => (int) $open->orders, 'amount' => (float) $open->amount],
@@ -308,6 +336,7 @@ class RestaurantReportController extends RestaurantBaseController
         $from = $request->input('from', now()->startOfMonth()->toDateString());
         $to = $request->input('to', now()->toDateString());
         $summary = $this->summaryData($shop, $from, $to);
+        $summary['previous'] = $this->previousPeriod($shop, $from, $to);
         $sid = $shop->id;
 
         // ---- Items: all menu items with their sales (incl. items that did not sell)

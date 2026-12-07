@@ -73,9 +73,12 @@ export function printReport(opts: {
   const shop = opts.shop || {};
   const logo = sameOrigin(shop.logo_url);
   const now = new Date().toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' });
+  // Reuse the page's icon stylesheet (Font Awesome) so <i class="fa-..."> icons print too
+  const faHref = (document.querySelector('link[href*="font-awesome"]') as HTMLLinkElement | null)?.href;
+  const iconCss = faHref ? `<link rel="stylesheet" href="${esc(faHref)}">` : '';
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(opts.title)} - ${esc(shop.name || '')}</title>
-    <style>${moduleCss}</style><style>${PRINT_CSS}</style></head><body>
+    ${iconCss}<style>${moduleCss}</style><style>${PRINT_CSS}</style></head><body>
     <div class="lh">
       ${logo ? `<img src="${esc(logo)}" onerror="this.style.display='none'">` : ''}
       <div>

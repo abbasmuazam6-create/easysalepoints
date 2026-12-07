@@ -316,6 +316,18 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(2300, (float) $b->json('data.drawer.expected_in_drawer'));
         // 4000 sales - 1600 food cost - 5700 expenses
         $this->assertEquals(-3300, (float) $b->json('data.summary.totals.net_profit'));
+
+        // expenses grouped by category (works with ONLY_FULL_GROUP_BY) and by day; previous period for comparison
+        $cats = collect($b->json('data.summary.expenses_by_category'))->pluck('amount', 'category');
+        $this->assertEquals(700, (float) $cats['Kitchen']);
+        $this->assertEquals(5000, (float) $cats['Rent']);
+        $this->assertEquals(5700, (float) $b->json('data.summary.expenses_by_day.' . now()->toDateString()));
+        $this->assertNotNull($b->json('data.summary.previous.totals'));
+
+        $today = now()->toDateString();
+        $sum = $this->getJson("/api/restaurant/reports/summary?from={$today}&to={$today}")->assertOk();
+        $this->assertEquals(now()->subDay()->toDateString(), $sum->json('data.previous.from'));
+        $this->assertEquals(0, (int) $sum->json('data.previous.totals.orders'));
     }
 
     public function test_udhaar_received_in_customer_receipts_is_no_longer_due(): void

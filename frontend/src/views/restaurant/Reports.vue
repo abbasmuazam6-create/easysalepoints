@@ -20,11 +20,13 @@
       <!-- ============ SUMMARY ============ -->
       <template v-if="tab === 'summary'">
         <div class="mp-stats">
-          <div class="mp-stat mp-stat-green"><div class="mp-stat-label">Sales</div><div class="mp-stat-value">{{ fmt(t.sales) }}</div><div class="mp-stat-sub">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</div></div>
-          <div class="mp-stat mp-stat-amber"><div class="mp-stat-label">Costs</div><div class="mp-stat-value">{{ fmt(costs) }}</div><div class="mp-stat-sub">Food, expenses &amp; wastage</div></div>
-          <div class="mp-stat" :class="t.net_profit >= 0 ? 'mp-stat-green' : 'mp-stat-red'"><div class="mp-stat-label">Profit</div><div class="mp-stat-value">{{ fmt(t.net_profit) }}</div><div class="mp-stat-sub">{{ margin }}% of sales</div></div>
+          <div class="mp-stat mp-stat-green"><div class="mp-stat-label">Sales <DeltaChip :now="t.sales" :before="p?.sales" /></div><div class="mp-stat-value">{{ fmt(t.sales) }}</div><div class="mp-stat-sub">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}<template v-if="p"> · before {{ fmt(p.sales) }}</template></div></div>
+          <div class="mp-stat mp-stat-amber"><div class="mp-stat-label">Costs <DeltaChip :now="costs" :before="prevCosts" lower-is-better /></div><div class="mp-stat-value">{{ fmt(costs) }}</div><div class="mp-stat-sub">Food, expenses &amp; wastage</div></div>
+          <div class="mp-stat" :class="t.net_profit >= 0 ? 'mp-stat-green' : 'mp-stat-red'"><div class="mp-stat-label">Profit <DeltaChip :now="t.net_profit" :before="p?.net_profit" /></div><div class="mp-stat-value">{{ fmt(t.net_profit) }}</div><div class="mp-stat-sub">{{ margin }}% of sales<template v-if="p"> · before {{ fmt(p.net_profit) }}</template></div></div>
           <div class="mp-stat"><div class="mp-stat-label">Cash in drawer (expected)</div><div class="mp-stat-value">{{ fmt(cashExpected) }}</div><div class="mp-stat-sub">after drawer expenses</div></div>
         </div>
+
+        <ReportInsights :summary="r" :fmt="fmt" :limit="4" />
 
         <div class="mp-grid-2">
           <div class="mp-card mp-card-pad">
@@ -88,7 +90,7 @@
           <div v-if="cashCounted !== null && (cashCounted as any) !== ''" class="mp-line" style="font-weight: 800" :style="{ color: cashDiff === 0 ? '#047857' : '#dc2626' }">
             <span>{{ cashDiff === 0 ? 'Balanced ✓' : cashDiff > 0 ? 'Extra cash' : 'Cash short' }}</span><span>{{ fmt(Math.abs(cashDiff)) }}</span>
           </div>
-          <p class="mp-muted" style="margin-top: 6px">Expenses paid from the drawer are not subtracted.</p>
+          <p class="mp-muted" style="margin-top: 6px">Expenses and supplier payments marked “Drawer cash” are already subtracted above.</p>
         </div>
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">By cashier</div>
@@ -116,6 +118,8 @@ import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import ListTable from '@/components/lists/ListTable.vue';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
+import ReportInsights from '@/components/restaurant/ReportInsights.vue';
+import DeltaChip from '@/components/restaurant/DeltaChip.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { todayIso } from '@/api/staff';
@@ -161,6 +165,8 @@ const typeLabel = (k: string) => ORDER_TYPE_LABELS[k] || k;
 const dayShort = (s: string) => new Date(String(s).substring(0, 10) + 'T00:00:00').toLocaleDateString('en-PK', { day: 'numeric', month: 'short' });
 
 const t = computed(() => r.value?.totals || {});
+const p = computed(() => r.value?.previous?.totals || null);
+const prevCosts = computed(() => (p.value ? Number(p.value.food_cost || 0) + Number(p.value.expenses || 0) + Number(p.value.wastage || 0) : null));
 const costs = computed(() => Number(t.value.food_cost || 0) + Number(t.value.expenses || 0) + Number(t.value.wastage || 0));
 const margin = computed(() => (Number(t.value.sales) > 0 ? Math.round((Number(t.value.net_profit) / Number(t.value.sales)) * 100) : 0));
 const cashExpected = computed(() => Number(r.value?.drawer?.expected_in_drawer ?? 0));

@@ -17,19 +17,22 @@
     <div v-if="r" ref="reportEl">
       <!-- ================= HEADLINE ================= -->
       <div class="rp-kpis">
-        <div class="rp-kpi"><div class="rp-kpi-l">Total sales</div><div class="rp-kpi-v">{{ fmt(t.sales) }}</div><div class="rp-kpi-s">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</div></div>
-        <div class="rp-kpi"><div class="rp-kpi-l">Net profit</div><div class="rp-kpi-v" :class="t.net_profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(t.net_profit) }}</div><div class="rp-kpi-s">{{ margin }}% of sales</div></div>
+        <div class="rp-kpi"><div class="rp-kpi-l">Total sales <DeltaChip :now="t.sales" :before="p?.sales" /></div><div class="rp-kpi-v">{{ fmt(t.sales) }}</div><div class="rp-kpi-s">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}<template v-if="p"> · before {{ fmt(p.sales) }}</template></div></div>
+        <div class="rp-kpi"><div class="rp-kpi-l">Net profit <DeltaChip :now="t.net_profit" :before="p?.net_profit" /></div><div class="rp-kpi-v" :class="t.net_profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(t.net_profit) }}</div><div class="rp-kpi-s">{{ margin }}% of sales<template v-if="p"> · before {{ fmt(p.net_profit) }}</template></div></div>
         <div class="rp-kpi"><div class="rp-kpi-l">Cash that should be in drawer</div><div class="rp-kpi-v">{{ fmt(r.drawer.expected_in_drawer) }}</div><div class="rp-kpi-s">after drawer expenses</div></div>
         <div class="rp-kpi"><div class="rp-kpi-l">Udhaar to collect</div><div class="rp-kpi-v" :class="r.udhaar.outstanding > 0 ? 'rp-bad' : ''">{{ fmt(r.udhaar.outstanding) }}</div><div class="rp-kpi-s">all customers, all time</div></div>
-        <div class="rp-kpi"><div class="rp-kpi-l">Food cost</div><div class="rp-kpi-v">{{ fmt(t.food_cost) }}</div><div class="rp-kpi-s">{{ pct(t.food_cost, t.net_revenue) }} of revenue</div></div>
-        <div class="rp-kpi"><div class="rp-kpi-l">Expenses</div><div class="rp-kpi-v">{{ fmt(t.expenses) }}</div><div class="rp-kpi-s">incl. salaries paid</div></div>
+        <div class="rp-kpi"><div class="rp-kpi-l">Food cost <DeltaChip :now="t.food_cost" :before="p?.food_cost" lower-is-better /></div><div class="rp-kpi-v">{{ fmt(t.food_cost) }}</div><div class="rp-kpi-s">{{ pct(t.food_cost, t.net_revenue) }} of revenue</div></div>
+        <div class="rp-kpi"><div class="rp-kpi-l">Expenses <DeltaChip :now="t.expenses" :before="p?.expenses" lower-is-better /></div><div class="rp-kpi-v">{{ fmt(t.expenses) }}</div><div class="rp-kpi-s">incl. salaries paid</div></div>
         <div class="rp-kpi"><div class="rp-kpi-l">Supplier dues</div><div class="rp-kpi-v" :class="r.purchases.supplier_dues > 0 ? 'rp-bad' : ''">{{ fmt(r.purchases.supplier_dues) }}</div><div class="rp-kpi-s">you owe suppliers</div></div>
         <div class="rp-kpi"><div class="rp-kpi-l">Stock value now</div><div class="rp-kpi-v">{{ fmt(r.inventory.stock_value) }}</div><div class="rp-kpi-s">{{ r.inventory.items }} stock items</div></div>
       </div>
 
+      <ReportInsights :summary="s" :fmt="fmt" :extra="r" :limit="8" />
+
       <!-- ================= 1. PROFIT & LOSS ================= -->
       <div class="rp-section">
         <div class="rp-h"><span class="rp-no">1</span> Profit &amp; Loss</div>
+        <p class="rp-explain">Read from top to bottom: what customers paid, minus tax, food cost, expenses and wastage, gives what the business really earned.</p>
         <div class="rp-cols">
           <table class="rp-table">
             <tbody>
@@ -55,9 +58,26 @@
         </div>
       </div>
 
-      <!-- ================= 2. SALES ================= -->
+      <!-- ================= 2. DAY BY DAY ================= -->
+      <div v-if="dayRows.length" class="rp-section">
+        <div class="rp-h"><span class="rp-no">2</span> Day by day</div>
+        <p class="rp-explain">Profit per day = sales − tax − food cost − expenses entered that day. Wastage is counted only in the total above.</p>
+        <table class="rp-table">
+          <thead><tr><th>Date</th><th class="r">Bills</th><th class="r">Sales</th><th class="r">Tax</th><th class="r">Food cost</th><th class="r">Expenses</th><th class="r">Profit</th></tr></thead>
+          <tbody>
+            <tr v-for="d in dayRows" :key="d.d">
+              <td>{{ dayLong(d.d) }}</td><td class="r">{{ d.orders }}</td><td class="r">{{ fmt(d.sales) }}</td><td class="r">{{ fmt(d.tax) }}</td>
+              <td class="r">{{ fmt(d.food_cost) }}</td><td class="r">{{ fmt(d.expenses) }}</td><td class="r" :class="d.profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(d.profit) }}</td>
+            </tr>
+          </tbody>
+          <tfoot><tr><td>Total</td><td class="r">{{ sumBy(dayRows, 'orders') }}</td><td class="r">{{ fmt(sumBy(dayRows, 'sales')) }}</td><td class="r">{{ fmt(sumBy(dayRows, 'tax')) }}</td><td class="r">{{ fmt(sumBy(dayRows, 'food_cost')) }}</td><td class="r">{{ fmt(sumBy(dayRows, 'expenses')) }}</td><td class="r">{{ fmt(sumBy(dayRows, 'profit')) }}</td></tr></tfoot>
+        </table>
+      </div>
+
+      <!-- ================= 3. SALES ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">2</span> Sales — how, when and by whom</div>
+        <div class="rp-h"><span class="rp-no">3</span> Sales — how, when and by whom</div>
+        <p class="rp-explain">How customers paid, which order types bring the money, each cashier's sales and discounts, and the hours to keep full staff.</p>
         <div class="rp-cols">
           <table class="rp-table">
             <thead><tr><th>Payment method</th><th class="r">Bills</th><th class="r">Amount</th></tr></thead>
@@ -82,11 +102,12 @@
 
       <!-- ================= 3. MENU ITEMS ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">3</span> Menu items — what sells and what earns</div>
+        <div class="rp-h"><span class="rp-no">4</span> Menu items — what sells and what earns</div>
+        <p class="rp-explain">Margin = profit ÷ sales. Items without a cost or recipe show 100% margin, so set their cost in Menu for a true picture.</p>
         <table class="rp-table">
           <thead><tr><th>#</th><th>Item</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Food cost</th><th class="r">Profit</th><th class="r">Margin</th></tr></thead>
           <tbody>
-            <tr v-for="(i, idx) in itemRows" :key="i.name"><td>{{ idx + 1 }}</td><td>{{ i.name }}</td><td class="r">{{ qty(i.qty) }}</td><td class="r">{{ fmt(i.amount) }}</td><td class="r">{{ fmt(i.cost) }}</td><td class="r" :class="i.profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(i.profit) }}</td><td class="r">{{ i.margin }}%</td></tr>
+            <tr v-for="(i, idx) in itemRows" :key="i.name"><td>{{ idx + 1 }}</td><td>{{ i.name }}</td><td class="r">{{ qty(i.qty) }}</td><td class="r">{{ fmt(i.amount) }}</td><td class="r">{{ fmt(i.cost) }}</td><td class="r" :class="i.profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(i.profit) }}</td><td class="r" :class="i.cost === 0 ? 'mp-muted' : i.margin < 40 ? 'rp-bad' : ''">{{ i.cost === 0 ? 'no cost' : i.margin + '%' }}</td></tr>
             <tr v-if="!itemRows.length"><td colspan="7" class="mp-muted">No items sold in this period</td></tr>
           </tbody>
           <tfoot><tr><td></td><td>Total</td><td></td><td class="r">{{ fmt(sumBy(itemRows, 'amount')) }}</td><td class="r">{{ fmt(sumBy(itemRows, 'cost')) }}</td><td class="r">{{ fmt(sumBy(itemRows, 'profit')) }}</td><td></td></tr></tfoot>
@@ -96,7 +117,8 @@
 
       <!-- ================= 4. CASH DRAWER ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">4</span> Cash drawer (day-end)</div>
+        <div class="rp-h"><span class="rp-no">5</span> Cash drawer (day-end)</div>
+        <p class="rp-explain">Count the cash in the drawer and compare it with the last line. A difference means a missing entry or cash going out without a record.</p>
         <div class="rp-cols">
           <table class="rp-table">
             <tbody>
@@ -119,7 +141,8 @@
 
       <!-- ================= 5. UDHAAR ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">5</span> Udhaar (customer khata)</div>
+        <div class="rp-h"><span class="rp-no">6</span> Udhaar (customer khata)</div>
+        <p class="rp-explain">Money customers still owe you. "Still to collect" covers all dates, so old unpaid bills are not forgotten.</p>
         <div class="rp-cols">
           <table class="rp-table">
             <tbody>
@@ -140,7 +163,8 @@
 
       <!-- ================= 6. PURCHASES & STOCK ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">6</span> Purchases, stock &amp; wastage</div>
+        <div class="rp-h"><span class="rp-no">7</span> Purchases, stock &amp; wastage</div>
+        <p class="rp-explain">What you bought and still owe suppliers, the value of stock on hand, and food thrown away.</p>
         <div class="rp-cols">
           <table class="rp-table">
             <thead><tr><th>Supplier</th><th class="r">Bills</th><th class="r">Bought</th><th class="r">Still owed</th></tr></thead>
@@ -166,7 +190,8 @@
 
       <!-- ================= 7. EXPENSES ================= -->
       <div class="rp-section">
-        <div class="rp-h"><span class="rp-no">7</span> Expenses</div>
+        <div class="rp-h"><span class="rp-no">8</span> Expenses</div>
+        <p class="rp-explain">Running costs by category. Expenses marked "Drawer cash" are also subtracted from the cash drawer.</p>
         <table class="rp-table">
           <thead><tr><th>Category</th><th class="r">Amount</th><th class="r">Share</th></tr></thead>
           <tbody><tr v-for="e in s.expenses_by_category" :key="e.category"><td>{{ e.category }}</td><td class="r">{{ fmt(e.amount) }}</td><td class="r">{{ pct(e.amount, t.expenses) }}</td></tr>
@@ -177,7 +202,7 @@
 
       <!-- ================= 8. STAFF ================= -->
       <div v-if="r.staff" class="rp-section">
-        <div class="rp-h"><span class="rp-no">8</span> Staff — attendance &amp; salaries</div>
+        <div class="rp-h"><span class="rp-no">9</span> Staff — attendance &amp; salaries</div>
         <p class="rp-note">{{ r.staff.days }} day(s) in this period · {{ r.staff.active }} active staff · monthly payroll {{ fmt(r.staff.monthly_payroll) }} · salaries still unpaid {{ fmt(r.staff.salary_due) }}</p>
         <table class="rp-table">
           <thead><tr><th>Staff</th><th>Type</th><th class="r">Present</th><th class="r">Absent</th><th class="r">Half day</th><th class="r">Leave</th><th class="r">Off</th><th class="r">Not marked</th><th class="r">Salary</th><th class="r">Paid</th><th class="r">Advances</th></tr></thead>
@@ -188,6 +213,14 @@
           <tfoot><tr><td>Total</td><td></td><td class="r">{{ sumBy(r.staff.rows, 'present') }}</td><td class="r">{{ sumBy(r.staff.rows, 'absent') }}</td><td class="r">{{ sumBy(r.staff.rows, 'half_day') }}</td><td class="r">{{ sumBy(r.staff.rows, 'leave') }}</td><td class="r">{{ sumBy(r.staff.rows, 'off') }}</td><td></td><td class="r">{{ fmt(r.staff.monthly_payroll) }}</td><td class="r">{{ fmt(r.staff.salary_paid) }}</td><td class="r">{{ fmt(r.staff.advances) }}</td></tr></tfoot>
         </table>
       </div>
+
+      <!-- ================= HOW CALCULATED ================= -->
+      <div class="rp-section">
+        <div class="rp-h"><span class="rp-no"><i class="fa-solid fa-circle-question"></i></span> How these numbers are calculated</div>
+        <div class="rp-gloss">
+          <div v-for="g in REPORT_GLOSSARY" :key="g.term"><b>{{ g.term }}:</b> {{ g.text }}</div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -197,6 +230,9 @@ import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
 import api from '@/api';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
+import ReportInsights from '@/components/restaurant/ReportInsights.vue';
+import DeltaChip from '@/components/restaurant/DeltaChip.vue';
+import { REPORT_GLOSSARY } from '@/utils/reportInsights';
 import { money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printReport, periodLabel } from '@/utils/printReport';
@@ -232,6 +268,24 @@ const hourLabel = (h: number) => `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'am' : 'p
 
 const s = computed(() => r.value?.summary || {});
 const t = computed(() => s.value.totals || {});
+const p = computed(() => s.value.previous?.totals || null);
+const dayLong = (d: string) => new Date(String(d).substring(0, 10) + 'T00:00:00').toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+// One row per day that had sales or expenses
+const dayRows = computed(() => {
+  const exp: Record<string, number> = Array.isArray(s.value.expenses_by_day) ? {} : (s.value.expenses_by_day || {});
+  const map = new Map<string, any>();
+  for (const d of s.value.by_day || []) {
+    const k = String(d.d).substring(0, 10);
+    map.set(k, { d: k, orders: Number(d.orders), sales: Number(d.sales), tax: Number(d.tax || 0), food_cost: Number(d.food_cost || 0), expenses: 0 });
+  }
+  for (const [k, v] of Object.entries(exp)) {
+    if (!map.has(k)) map.set(k, { d: k, orders: 0, sales: 0, tax: 0, food_cost: 0, expenses: 0 });
+    map.get(k).expenses = Number(v);
+  }
+  return [...map.values()]
+    .map((x) => ({ ...x, profit: Math.round((x.sales - x.tax - x.food_cost - x.expenses) * 100) / 100 }))
+    .sort((a, b) => a.d.localeCompare(b.d));
+});
 const margin = computed(() => (Number(t.value.sales) > 0 ? Math.round((Number(t.value.net_profit) / Number(t.value.sales)) * 100) : 0));
 const busiestHours = computed(() => [...(r.value?.by_hour || [])].sort((a: any, b: any) => Number(b.sales) - Number(a.sales)).slice(0, 6));
 const itemRows = computed(() =>

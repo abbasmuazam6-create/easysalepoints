@@ -102,3 +102,25 @@
 .rp-kpi-s { font-size: 10px; color: #9ca3af; }
 .rp-good { color: #047857 !important; }
 .rp-bad { color: #b91c1c !important; }
+
+/* ---------- Report findings ("What this means"), change chips, glossary ---------- */
+.rp-h-sub { margin-left: auto; font-size: 11px; font-weight: 600; color: #6b7280; }
+.rp-ins-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.rp-ins { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 8px; border: 1px solid; break-inside: avoid; }
+.rp-ins-ic { width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.rp-ins-t { font-size: 12.5px; font-weight: 800; color: #111827; }
+.rp-ins-x { font-size: 11.5px; line-height: 1.45; color: #4b5563; margin-top: 1px; }
+.rp-ins-good { background: #f0fdf4; border-color: #bbf7d0; } .rp-ins-good .rp-ins-ic { background: #dcfce7; color: #15803d; }
+.rp-ins-bad { background: #fef2f2; border-color: #fecaca; } .rp-ins-bad .rp-ins-ic { background: #fee2e2; color: #b91c1c; }
+.rp-ins-warn { background: #fffbeb; border-color: #fde68a; } .rp-ins-warn .rp-ins-ic { background: #fef3c7; color: #b45309; }
+.rp-ins-info { background: #f8fafc; border-color: #e2e8f0; } .rp-ins-info .rp-ins-ic { background: #e0f2fe; color: #0369a1; }
+.rp-more { margin-top: 8px; font-size: 12px; font-weight: 700; color: #047857; background: none; border: 0; cursor: pointer; }
+.rp-delta { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800; vertical-align: middle; }
+.rp-delta-up { background: #dcfce7; color: #15803d; }
+.rp-delta-down { background: #fee2e2; color: #b91c1c; }
+.rp-delta i { font-size: 9px; }
+.rp-prev { font-size: 10px; color: #9ca3af; }
+.rp-gloss { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 16px; font-size: 11.5px; color: #4b5563; line-height: 1.5; }
+.rp-gloss b { color: #111827; }
+.rp-explain { font-size: 11.5px; color: #6b7280; margin: -2px 0 8px; line-height: 1.5; }
+@media print { .rp-more { display: none; } }
