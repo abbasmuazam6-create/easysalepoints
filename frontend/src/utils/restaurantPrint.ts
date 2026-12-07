@@ -28,29 +28,68 @@ function itemName(it: { name: string; name_ur?: string | null }, lang: string): 
 }
 
 function baseCss(width: number): string {
-  const w = width === 58 ? '54mm' : '76mm';
+  const narrow = width === 58;
+  const w = narrow ? '54mm' : '76mm';
+  const f = (px: number) => `${narrow ? Math.round(px * 0.85) : px}px`; // smaller type on 58 mm paper
+  // Thermal printers print pure black only: no grey, no colours. Black bands = inverted headings.
   return `
     @page { margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
-    body { font-family: 'Courier New', monospace; color: #000; }
-    .ticket { width: ${w}; padding: 2mm 1mm 4mm; font-size: 12px; line-height: 1.3; page-break-after: always; }
+    body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .ticket { width: ${w}; padding: 3mm 1.5mm 3mm; font-size: ${f(12)}; line-height: 1.32; page-break-after: always; }
     .ticket:last-child { page-break-after: auto; }
-    .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
-    .shop { font-size: 16px; font-weight: 700; }
-    .token { font-size: 34px; font-weight: 900; letter-spacing: 1px; border: 2px solid #000; margin: 4px auto; padding: 2px 6px; display: inline-block; }
-    .tag { font-size: 14px; font-weight: 800; border: 1px dashed #000; padding: 1px 4px; display: inline-block; margin: 2px 0; }
-    .dup { font-size: 16px; font-weight: 900; border: 2px solid #000; padding: 1px 6px; display: inline-block; margin: 3px 0; }
-    hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-    table { width: 100%; border-collapse: collapse; }
-    td { vertical-align: top; padding: 1px 0; }
-    .ur { font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; direction: rtl; font-size: 14px; }
-    .kot-item { font-size: 16px; font-weight: 700; }
-    .note { font-size: 12px; font-style: italic; }
-    .grand { font-size: 16px; font-weight: 900; }
-    img.logo { max-width: 40mm; max-height: 18mm; }
+    .num, .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .c { text-align: center; } .b { font-weight: 700; } .xb { font-weight: 900; }
+    .sm { font-size: ${f(10.5)}; } .xs { font-size: ${f(9.5)}; }
+    .ur { font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; direction: rtl; unicode-bidi: embed; }
+    img.logo { display: block; margin: 0 auto 2mm; max-width: 38mm; max-height: 18mm; object-fit: contain; }
+    .shop { font-size: ${f(19)}; font-weight: 900; letter-spacing: .3px; text-transform: uppercase; line-height: 1.15; }
+    .shop-sub { font-size: ${f(11)}; margin-top: 1px; }
+    .band { background: #000; color: #fff; text-align: center; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; padding: 3px 0; margin: 6px 0 5px; font-size: ${f(13)}; }
+    .band.big { font-size: ${f(16)}; padding: 5px 0; }
+    .stamp { border: 2px solid #000; text-align: center; font-weight: 900; letter-spacing: 1.5px; padding: 2px 0; margin: 5px 0; font-size: ${f(14)}; }
+    .rule { border-top: 1px dashed #000; margin: 5px 0; }
+    .rule2 { border-top: 2px solid #000; margin: 5px 0; }
+    .meta { width: 100%; border-collapse: collapse; }
+    .meta td { padding: 1px 0; vertical-align: top; }
+    .meta td.k { white-space: nowrap; padding-right: 4px; }
+    .meta td.v { font-weight: 700; text-align: right; }
+    .tokenbox { display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 2px solid #000; padding: 3px 6px; margin: 5px 0; }
+    .tokenbox .t-l { font-size: ${f(10)}; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+    .tokenbox .t-v { font-size: ${f(30)}; font-weight: 900; line-height: 1; }
+    .tokenbox .t-type { text-align: right; font-weight: 900; font-size: ${f(13)}; text-transform: uppercase; line-height: 1.15; }
+    table.items { width: 100%; border-collapse: collapse; }
+    table.items th { font-size: ${f(10.5)}; text-transform: uppercase; letter-spacing: .5px; text-align: left; padding: 2px 0; border-bottom: 2px solid #000; }
+    table.items th.num { text-align: right; }
+    table.items td { padding: 3px 0; vertical-align: top; border-bottom: 1px dotted #000; }
+    table.items tr:last-child td { border-bottom: 0; }
+    .iname { font-weight: 700; }
+    .inote { font-size: ${f(10.5)}; font-style: italic; }
+    table.tot { width: 100%; border-collapse: collapse; }
+    table.tot td { padding: 1.5px 0; }
+    .grand { display: flex; justify-content: space-between; align-items: center; background: #000; color: #fff; padding: 5px 6px; margin: 5px 0; font-weight: 900; }
+    .grand .g-l { font-size: ${f(14)}; letter-spacing: 1px; }
+    .grand .g-v { font-size: ${f(20)}; font-variant-numeric: tabular-nums; }
+    .thanks { font-size: ${f(13)}; font-weight: 800; margin-top: 4px; }
+    /* KOT */
+    .k-row { display: flex; gap: 6px; align-items: flex-start; padding: 4px 0; border-bottom: 1px dashed #000; }
+    .k-row:last-child { border-bottom: 0; }
+    .k-qty { min-width: 11mm; text-align: center; border: 2px solid #000; font-size: ${f(18)}; font-weight: 900; line-height: 1.2; padding: 0 2px; }
+    .k-name { font-size: ${f(17)}; font-weight: 800; line-height: 1.2; }
+    .k-name .ur { font-size: ${f(18)}; display: block; }
+    .k-note { margin-top: 2px; font-size: ${f(13)}; font-weight: 800; font-style: italic; }
+    .k-done { opacity: 1; }
+    .k-done .k-qty { border-style: dashed; font-size: ${f(13)}; }
+    .k-done .k-name { font-size: ${f(12)}; font-weight: 600; text-decoration: line-through; }
+    .k-new { font-size: ${f(10)}; font-weight: 900; background: #000; color: #fff; padding: 0 3px; margin-right: 3px; vertical-align: middle; }
+    .k-notes { border: 2px solid #000; padding: 4px 6px; font-size: ${f(14)}; font-weight: 800; margin-top: 5px; }
   `;
 }
+
+const fmtDate = (d: Date) => d.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
+const fmtTime = (d: Date) => d.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
+const typeText = (o: RestaurantOrder) => esc(ORDER_TYPE_LABELS[o.order_type] || o.order_type);
 
 function receiptHtml(
   order: RestaurantOrder,
@@ -60,93 +99,132 @@ function receiptHtml(
 ): string {
   const cur = settings.currency || 'Rs';
   const lang = settings.receipt_language || 'en';
+  const created = new Date(order.created_at);
+  const paid = order.status === 'paid';
+  const cancelled = order.status === 'cancelled';
+  const method = paymentLabel(order.payment_method, settings);
+  const credit = order.payment_method === CREDIT_METHOD;
+  const itemCount = order.items.length;
+  const qtyCount = order.items.reduce((t, it) => t + Number(it.quantity || 0), 0);
+
   const lines = order.items
     .map(
-      (it) => `<tr><td>${itemName(it, lang)}${it.notes ? `<div class="note">* ${esc(it.notes)}</div>` : ''}</td>
-        <td class="r">${qty(it.quantity)} x ${num(it.unit_price)}</td>
-        <td class="r b">${num(it.line_total)}</td></tr>`
+      (it) => `<tr>
+        <td><div class="iname">${itemName(it, lang)}</div>${it.notes ? `<div class="inote">» ${esc(it.notes)}</div>` : ''}</td>
+        <td class="num">${qty(it.quantity)}</td>
+        <td class="num">${num(it.unit_price)}</td>
+        <td class="num b">${num(it.line_total)}</td></tr>`
     )
     .join('');
 
-  const row = (label: string, value: any, cls = '') =>
-    `<tr class="${cls}"><td>${label}</td><td class="r">${cur} ${num(value)}</td></tr>`;
+  const row = (label: string, value: any, bold = false) =>
+    `<tr${bold ? ' class="b"' : ''}><td>${label}</td><td class="num">${num(value)}</td></tr>`;
+  const meta = (k: string, v: string) => (v ? `<tr><td class="k">${k}</td><td class="v">${v}</td></tr>` : '');
 
-  const paid = order.status === 'paid';
-  const method = paymentLabel(order.payment_method, settings);
-  const credit = order.payment_method === CREDIT_METHOD;
+  const title = cancelled ? 'Cancelled bill' : paid ? (credit ? 'Credit invoice' : 'Sales receipt') : 'Bill';
 
   return `<div class="ticket">
     <div class="c">
-      ${settings.show_logo_on_receipt && opts.logoUrl ? `<img class="logo" src="${esc(opts.logoUrl)}" onerror="this.style.display='none'"><br>` : ''}
+      ${settings.show_logo_on_receipt && opts.logoUrl ? `<img class="logo" src="${esc(opts.logoUrl)}" onerror="this.style.display='none'">` : ''}
       <div class="shop">${esc(shop.name)}</div>
-      ${shop.address ? `<div>${esc(shop.address)}</div>` : ''}
-      ${shop.phone ? `<div>Ph: ${esc(shop.phone)}</div>` : ''}
-      ${settings.receipt_header ? `<div>${esc(settings.receipt_header)}</div>` : ''}
-      ${opts.duplicate ? '<div class="dup">DUPLICATE</div>' : ''}
-      <div>TOKEN</div>
-      <div class="token">${esc(order.token_label)}</div>
-      <div class="tag">${esc(ORDER_TYPE_LABELS[order.order_type] || order.order_type)}${order.table_label ? ' - ' + esc(order.table_label) : ''}</div>
+      ${shop.address ? `<div class="shop-sub">${esc(shop.address)}</div>` : ''}
+      ${shop.phone ? `<div class="shop-sub">Tel: ${esc(shop.phone)}</div>` : ''}
+      ${settings.receipt_header ? `<div class="shop-sub">${esc(settings.receipt_header).replace(/\n/g, '<br>')}</div>` : ''}
     </div>
-    <hr>
-    <div>Bill: ${esc(order.order_no)}</div>
-    <div>Date: ${new Date(order.created_at).toLocaleString('en-PK')}</div>
-    ${order.user?.name ? `<div>Cashier: ${esc(order.user.name)}</div>` : ''}
-    ${order.customer_name ? `<div>Customer: ${esc(order.customer_name)}</div>` : ''}
-    ${order.customer_phone ? `<div>Phone: ${esc(order.customer_phone)}</div>` : ''}
-    ${order.customer_address ? `<div>Address: ${esc(order.customer_address)}</div>` : ''}
-    <hr>
-    <table>${lines}</table>
-    <hr>
-    <table>
+    <div class="band">${title}</div>
+    ${opts.duplicate ? '<div class="stamp">DUPLICATE COPY</div>' : ''}
+
+    <div class="tokenbox">
+      <div><div class="t-l">Token</div><div class="t-v">${esc(order.token_label)}</div></div>
+      <div class="t-type">${typeText(order)}${order.table_label ? `<br>${esc(order.table_label)}` : ''}</div>
+    </div>
+
+    <table class="meta">
+      ${meta('Bill no.', esc(order.order_no))}
+      ${meta('Date', `${fmtDate(created)} · ${fmtTime(created)}`)}
+      ${meta('Cashier', esc(order.paid_by_user?.name || order.user?.name || ''))}
+      ${meta('Customer', esc(order.customer_name || ''))}
+      ${meta('Phone', esc(order.customer_phone || ''))}
+    </table>
+    ${order.customer_address ? `<div class="sm"><b>Address:</b> ${esc(order.customer_address)}</div>` : ''}
+
+    <div class="rule2"></div>
+    <table class="items">
+      <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <tbody>${lines}</tbody>
+    </table>
+    <div class="rule2"></div>
+    <div class="sm">Items: <b>${itemCount}</b> &nbsp;·&nbsp; Quantity: <b>${qty(qtyCount)}</b></div>
+    <div class="rule"></div>
+
+    <table class="tot">
       ${row('Subtotal', order.subtotal)}
       ${Number(order.discount_amount) > 0 ? row('Discount', -Number(order.discount_amount)) : ''}
-      ${Number(order.service_charge_amount) > 0 ? row(`Service (${num(order.service_charge_percent)}%)`, order.service_charge_amount) : ''}
+      ${Number(order.service_charge_amount) > 0 ? row(`Service charge (${num(order.service_charge_percent)}%)`, order.service_charge_amount) : ''}
       ${Number(order.tax_amount) > 0 ? row(`${esc(settings.tax_label || 'Tax')} (${num(order.tax_percent)}%)`, order.tax_amount) : ''}
-      ${Number(order.delivery_fee) > 0 ? row('Delivery', order.delivery_fee) : ''}
-      ${row('TOTAL', order.total, 'grand')}
-      ${paid && !credit ? row(`Paid (${esc(method)})`, Number(order.paid_amount) + Number(order.change_amount)) : ''}
-      ${credit ? row('On khata (udhaar)', order.total) : ''}
-      ${paid && Number(order.change_amount) > 0 ? row('Change', order.change_amount) : ''}
+      ${Number(order.delivery_fee) > 0 ? row('Delivery charges', order.delivery_fee) : ''}
     </table>
-    ${paid && order.payment_reference ? `<div>${credit ? 'Khata bill' : 'Ref'}: ${esc(order.payment_reference)}</div>` : ''}
-    ${!paid && order.status !== 'cancelled' ? '<div class="c b">*** UNPAID ***</div>' : ''}
-    ${order.status === 'cancelled' ? '<div class="c b">*** CANCELLED ***</div>' : ''}
-    ${!paid && settings.payment_qr_text ? `<hr><div class="c">${esc(settings.payment_qr_text)}</div>` : ''}
-    <hr>
-    ${settings.receipt_footer ? `<div class="c">${esc(settings.receipt_footer)}</div>` : ''}
-    ${opts.copies > 1 ? `<div class="c" style="font-size:10px">Copy ${opts.copyNo} of ${opts.copies}</div>` : ''}
+    <div class="grand"><span class="g-l">TOTAL</span><span class="g-v">${esc(cur)} ${num(order.total)}</span></div>
+
+    ${paid && !credit ? `<table class="tot">
+      ${row(`Paid by ${esc(method)}`, Number(order.paid_amount) + Number(order.change_amount), true)}
+      ${Number(order.change_amount) > 0 ? row('Change returned', order.change_amount) : ''}
+    </table>` : ''}
+    ${paid && credit ? `<div class="stamp">ON KHATA (UDHAAR) · ${esc(cur)} ${num(order.total)}</div>` : ''}
+    ${paid && order.payment_reference ? `<div class="sm">${credit ? 'Khata ref' : 'Payment ref'}: <b>${esc(order.payment_reference)}</b></div>` : ''}
+    ${!paid && !cancelled ? '<div class="stamp">UNPAID · PLEASE PAY AT COUNTER</div>' : ''}
+    ${cancelled ? '<div class="stamp">CANCELLED · NOT VALID</div>' : ''}
+    ${!paid && !cancelled && settings.payment_qr_text ? `<div class="c sm" style="margin-top:3px">${esc(settings.payment_qr_text)}</div>` : ''}
+
+    <div class="rule"></div>
+    <div class="c thanks">${settings.receipt_footer ? esc(settings.receipt_footer).replace(/\n/g, '<br>') : 'Thank you for dining with us!'}</div>
+    <div class="c xs" style="margin-top:4px">Printed ${fmtDate(new Date())} ${fmtTime(new Date())}${opts.copies > 1 ? ` · Copy ${opts.copyNo} of ${opts.copies}` : ''}</div>
   </div>`;
 }
 
 function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { duplicate: boolean }): string {
   const lang = settings.receipt_language === 'en' ? 'en' : 'both';
   const round = Number(order.kitchen_round || 1);
+  let fresh = 0;
   const lines = order.items
     .map((it) => {
       const done = Math.min(Number(it.done_quantity || 0), Number(it.quantity));
-      const fresh = Math.round((Number(it.quantity) - done) * 1000) / 1000;
-      const name = `${itemName(it, lang)}${it.unit && it.unit !== 'plate' ? ` <span style="font-size:12px">(${esc(it.unit)})</span>` : ''}`;
-      const note = it.notes ? `<div class="note">* ${esc(it.notes)}</div>` : '';
+      const left = Math.round((Number(it.quantity) - done) * 1000) / 1000;
+      const unit = it.unit && it.unit !== 'plate' ? ` <span class="sm">(${esc(it.unit)})</span>` : '';
       let out = '';
-      if (fresh > 0) out += `<tr><td class="kot-item" style="width:18%">${qty(fresh)}</td><td class="kot-item">${round > 1 ? '<b>NEW</b> ' : ''}${name}${note}</td></tr>`;
-      if (done > 0) out += `<tr><td style="width:18%;text-decoration:line-through;color:#555">${qty(done)}</td><td style="text-decoration:line-through;color:#555">${name} (done)</td></tr>`;
+      if (left > 0) {
+        fresh += left;
+        out += `<div class="k-row"><div class="k-qty">${qty(left)}</div><div>
+          <div class="k-name">${round > 1 ? '<span class="k-new">NEW</span>' : ''}${itemName(it, lang)}${unit}</div>
+          ${it.notes ? `<div class="k-note">» ${esc(it.notes)}</div>` : ''}</div></div>`;
+      }
+      if (done > 0) {
+        out += `<div class="k-row k-done"><div class="k-qty">${qty(done)}</div><div><div class="k-name">${esc(it.name)} — already made</div></div></div>`;
+      }
       return out;
     })
     .join('');
+  const now = new Date();
 
   return `<div class="ticket">
-    <div class="c">
-      <div class="b" style="font-size:16px">KITCHEN ORDER (KOT)</div>
-      ${Number(order.kitchen_round || 1) > 1 ? `<div class="dup">ADD-ON #${Number(order.kitchen_round) - 1}</div>` : ''}
-      ${opts.duplicate ? '<div class="dup">REPRINT</div>' : ''}
-      <div class="token">${esc(order.token_label)}</div>
-      <div class="tag">${esc(ORDER_TYPE_LABELS[order.order_type] || order.order_type)}${order.table_label ? ' - ' + esc(order.table_label) : ''}</div>
+    <div class="band big">Kitchen order</div>
+    ${round > 1 ? `<div class="stamp">ADD-ON #${round - 1} · MAKE NEW ITEMS ONLY</div>` : ''}
+    ${opts.duplicate ? '<div class="stamp">REPRINT</div>' : ''}
+
+    <div class="tokenbox">
+      <div><div class="t-l">Token</div><div class="t-v">${esc(order.token_label)}</div></div>
+      <div class="t-type">${typeText(order)}${order.table_label ? `<br>${esc(order.table_label)}` : ''}</div>
     </div>
-    <div>${new Date().toLocaleString('en-PK')}</div>
-    <hr>
-    <table>${lines}</table>
-    ${order.notes ? `<hr><div class="b">Note: ${esc(order.notes)}</div>` : ''}
-    <hr>
+    <table class="meta">
+      <tr><td class="k">Time</td><td class="v">${fmtTime(now)} · ${fmtDate(now)}</td></tr>
+      <tr><td class="k">Order</td><td class="v">${esc(order.order_no)}</td></tr>
+      ${order.user?.name ? `<tr><td class="k">By</td><td class="v">${esc(order.user.name)}</td></tr>` : ''}
+    </table>
+    <div class="rule2"></div>
+    ${lines}
+    <div class="rule2"></div>
+    ${order.notes ? `<div class="k-notes">NOTE: ${esc(order.notes)}</div>` : ''}
+    <div class="c b" style="margin-top:4px">Total to make: ${qty(fresh)}</div>
   </div>`;
 }
 
