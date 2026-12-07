@@ -73,9 +73,14 @@ class RestaurantReportController extends RestaurantBaseController
             ->where('status', '!=', 'cancelled')
             ->whereDate('expense_date', '>=', $from)->whereDate('expense_date', '<=', $to);
         $expensesTotal = (float) (clone $expenseQuery)->sum('amount');
+        // Group by the plain columns (works with MySQL ONLY_FULL_GROUP_BY), then label in PHP:
+        // category, else the expense name, else "Other".
         $expensesByCategory = (clone $expenseQuery)
-            ->select(DB::raw("COALESCE(NULLIF(category,''), name, 'Other') as category"), DB::raw('SUM(amount) as amount'))
-            ->groupBy(DB::raw("COALESCE(NULLIF(category,''), name, 'Other')"))->orderByDesc('amount')->get();
+            ->select('category', 'name', DB::raw('SUM(amount) as amount'))
+            ->groupBy('category', 'name')->get()
+            ->groupBy(fn ($r) => trim((string) $r->category) !== '' ? $r->category : ($r->name ?: 'Other'))
+            ->map(fn ($rows, $label) => ['category' => $label, 'amount' => round((float) $rows->sum('amount'), 2)])
+            ->sortByDesc('amount')->values();
 
         // Kitchen wastage (Inventory module), valued at average cost
         $wastage = \Illuminate\Support\Facades\Schema::hasTable('inventory_movements')
@@ -361,7 +366,8 @@ class RestaurantReportController extends RestaurantBaseController
                     ->map(fn ($p) => ['name' => $p->name, 'stock' => (float) $p->stock_quantity, 'unit' => $p->unit, 'min' => (float) (($p->metadata ?? [])['min_stock'] ?? 0)])->values(),
                 'used_value' => round((float) (clone $mv)->whereIn('type', ['recipe', 'usage'])->selectRaw('COALESCE(SUM(-quantity*unit_cost),0) v')->value('v'), 2),
                 'wastage' => round((float) (clone $mv)->where('type', 'wastage')->selectRaw('COALESCE(SUM(-quantity*unit_cost),0) v')->value('v'), 2),
-                'wastage_by_reason' => (clone $mv)->where('type', 'wastage')->select(DB::raw("COALESCE(reason,'Other') as reason"), DB::raw('SUM(-quantity*unit_cost) as value'))->groupBy('reason')->get(),
+                'wastage_by_reason' => (clone $mv)->where('type', 'wastage')->select('reason', DB::raw('SUM(-quantity*unit_cost) as value'))->groupBy('reason')->get()
+                    ->map(fn ($r) => ['reason' => $r->reason ?: 'Other', 'value' => round((float) $r->value, 2)])->values(),
             ];
         }
 
