@@ -105,10 +105,13 @@ function unlock() {
 
 onMounted(async () => {
   window.addEventListener('pointerdown', unlock, { once: true });
-  const first = (await restaurantApi.getReadyFeed().catch(() => null))?.data?.data;
-  since = first?.server_time; // don't alert for things that were ready before login
-  timer = window.setInterval(poll, 8000);
+  // Automatic checking is switched off to keep server load low. The bell will be driven by a push
+  // message when the kitchen clicks Ready (to be added); poll() stays ready for that.
+  since = new Date().toISOString();
 });
+// Kept for the coming push message (kitchen clicks Ready -> one check here)
+defineExpose({ poll });
+
 onUnmounted(() => {
   if (timer) window.clearInterval(timer);
   window.removeEventListener('pointerdown', unlock);

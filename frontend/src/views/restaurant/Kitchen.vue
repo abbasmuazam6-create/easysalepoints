@@ -3,13 +3,13 @@
     <div class="flex items-center justify-between text-white">
       <div>
         <h2 class="text-xl font-bold"><i class="fa-solid fa-fire-burner mr-2 text-orange-400"></i>Kitchen orders</h2>
-        <p class="text-xs text-gray-400">Refreshes every 15 seconds · {{ pending.length }} waiting · {{ ready.length }} ready</p>
+        <p class="text-xs text-gray-400">Press Refresh to see new orders · {{ pending.length }} waiting · {{ ready.length }} ready</p>
       </div>
       <div class="flex gap-2">
         <button class="px-3 py-2 rounded-lg text-sm" :class="showReady ? 'bg-white text-gray-900' : 'bg-gray-700 text-gray-200'" @click="showReady = !showReady">
           {{ showReady ? 'Hide ready' : 'Show ready' }}
         </button>
-        <button class="px-3 py-2 rounded-lg bg-gray-700 text-gray-200 text-sm" @click="load"><i class="fa-solid fa-rotate"></i></button>
+        <button class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold" :disabled="loading" @click="load"><i class="fa-solid fa-rotate" :class="{ 'fa-spin': loading }"></i> Refresh</button>
       </div>
     </div>
 
@@ -68,7 +68,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { restaurantApi, apiError, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
-import { isOnScreen } from '@/composables/usePermissions';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
@@ -76,7 +75,6 @@ const orders = ref<RestaurantOrder[]>([]);
 const rootEl = ref<HTMLElement | null>(null);
 const showReady = ref(true);
 const now = ref(Date.now());
-let timer: number | undefined;
 let clock: number | undefined;
 
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
@@ -89,12 +87,16 @@ const pending = computed(() => orders.value.filter((o) => o.kitchen_status === '
 const ready = computed(() => orders.value.filter((o) => o.kitchen_status === 'ready'));
 const visible = computed(() => (showReady.value ? [...pending.value, ...ready.value] : pending.value));
 
+const loading = ref(false);
 async function load() {
+  loading.value = true;
   try {
     const res = await restaurantApi.getKitchenOrders({ kitchen_status: 'pending,ready', status: 'open,paid', all_dates: 1, sort: 'asc' });
     orders.value = res.data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load kitchen orders'), 'error');
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -104,6 +106,7 @@ async function setStatus(o: RestaurantOrder, status: 'ready' | 'served') {
     if (status === 'served') orders.value = orders.value.filter((x) => x.id !== o.id);
     else o.kitchen_status = 'ready';
     showToast(status === 'ready' ? `Token #${o.token_label} is ready` : `Token #${o.token_label} served`, 'success');
+    load(); // pick up any new orders at the same time
   } catch (e) {
     showToast(apiError(e), 'error');
   }
@@ -111,11 +114,10 @@ async function setStatus(o: RestaurantOrder, status: 'ready' | 'served') {
 
 onMounted(() => {
   load();
-  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 60000); // every 60 s while the kitchen screen is open
+  // No auto refresh (server load): the kitchen presses Refresh; the list also reloads after each status change
   clock = window.setInterval(() => (now.value = Date.now()), 30000);
 });
 onUnmounted(() => {
-  if (timer) window.clearInterval(timer);
   if (clock) window.clearInterval(clock);
 });
 </script>
