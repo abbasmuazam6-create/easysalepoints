@@ -111,7 +111,7 @@ async function setStatus(o: RestaurantOrder, status: 'ready' | 'served') {
 
 onMounted(() => {
   load();
-  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 15000);
+  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 60000); // every 60 s while the kitchen screen is open
   clock = window.setInterval(() => (now.value = Date.now()), 30000);
 });
 onUnmounted(() => {

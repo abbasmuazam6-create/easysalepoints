@@ -151,7 +151,7 @@
 
 <script setup lang="ts">
 import '@/styles/module-pages.css';
-import { ref, computed, onMounted, onUnmounted, markRaw } from 'vue';
+import { ref, computed, onMounted, markRaw } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '@/api';
 import { money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
@@ -161,7 +161,7 @@ import { useShopStore } from '@/stores/shop';
 import { useTabStore } from '@/stores/tabs';
 import { useToastStore } from '@/stores/toast';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
-import { usePermissions, isOnScreen } from '@/composables/usePermissions';
+import { usePermissions } from '@/composables/usePermissions';
 import RestaurantPOS from '@/views/restaurant/POS.vue';
 import RestaurantOrders from '@/views/restaurant/Orders.vue';
 import RestaurantKitchen from '@/views/restaurant/Kitchen.vue';
@@ -181,7 +181,6 @@ const { can, canAny } = usePermissions();
 const canSeeOrders = computed(() => canAny(['restaurant-pos.view', 'restaurant-orders.view']));
 const canSeeKitchen = computed(() => canAny(['restaurant-kitchen.view', 'restaurant-pos.view']));
 const loading = ref(false);
-let timer: number | undefined;
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
@@ -271,10 +270,8 @@ async function load() {
 
 onMounted(async () => {
   loadSettings().catch(() => {});
-  await load();
-  timer = window.setInterval(() => isOnScreen(rootEl.value) && load(), 60000);
+  await load(); // no auto refresh: use the Refresh button
 });
-onUnmounted(() => timer && window.clearInterval(timer));
 </script>
 
 <style scoped>

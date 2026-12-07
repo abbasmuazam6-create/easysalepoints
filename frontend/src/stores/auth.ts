@@ -163,10 +163,12 @@ sessionStorage.removeItem('assignedShopIds');
     // ============================================================
     let refreshTimer: ReturnType<typeof setInterval> | null = null;
     let refreshing = false;
+    let lastRefresh = Date.now();
 
     async function refreshUser() {
         if (!token.value || refreshing) return;
         refreshing = true;
+        lastRefresh = Date.now();
         try {
             const response = await authApi.getUser();
             if (response.data?.success) {
@@ -183,14 +185,15 @@ sessionStorage.removeItem('assignedShopIds');
     }
 
     function onVisible() {
-        if (document.visibilityState === 'visible') refreshUser();
+        // Back on the tab: re-check permissions, but not more than once every 5 minutes
+        if (document.visibilityState === 'visible' && Date.now() - lastRefresh > 5 * 60000) refreshUser();
     }
 
     function startPermissionRefresh() {
         if (refreshTimer) return;
         refreshTimer = setInterval(() => {
             if (document.visibilityState === 'visible') refreshUser();
-        }, 120000);
+        }, 15 * 60000); // every 15 minutes (also right after a role is saved)
         document.addEventListener('visibilitychange', onVisible);
     }
 

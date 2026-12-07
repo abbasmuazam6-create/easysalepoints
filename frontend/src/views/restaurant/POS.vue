@@ -354,13 +354,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS, CREDIT_METHOD } from '@/api/restaurant';
 import type { MenuCategory, MenuItem, RestaurantOrder, OrderPayload } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printKot, printKotAndReceipt, printReceipt } from '@/utils/restaurantPrint';
 import AppModal from '@/components/common/AppModal.vue';
-import { isOnScreen } from '@/composables/usePermissions';
 import '@/styles/module-pages.css';
 import { useToastStore } from '@/stores/toast';
 
@@ -413,7 +412,6 @@ const newCustomerName = ref('');
 const newCustomerPhone = ref('');
 let customerTimer: number | undefined;
 
-let refreshTimer: number | undefined;
 const rootEl = ref<HTMLElement | null>(null);
 
 // Running orders panel
@@ -762,10 +760,8 @@ onMounted(async () => {
   kotCopies.value = settings.value?.kot_copies ?? 1;
   receiptCopies.value = settings.value?.receipt_copies ?? 1;
   await Promise.all([loadMenu(), loadOpenOrders()]);
-  refreshTimer = window.setInterval(() => isOnScreen(rootEl.value) && loadOpenOrders(), 30000);
 });
 
-onUnmounted(() => {
-  if (refreshTimer) window.clearInterval(refreshTimer);
-});
+// No auto refresh: running orders reload when the cashier opens the panel (and after every save / payment)
+watch(showRunning, (open) => open && loadOpenOrders());
 </script>
