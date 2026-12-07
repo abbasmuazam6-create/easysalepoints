@@ -269,6 +269,11 @@ Route::prefix('expenses')->group(function () {
     Route::middleware('permission:shop-settings.edit')->post('shop-settings/bulk', [ShopSettingController::class, 'bulkUpdate']);
     Route::middleware('permission:shop-settings.delete')->delete('shop-settings/{key}', [ShopSettingController::class, 'destroy']);
 
+    // General Settings of the current shop (shop admins; super admins can also use /admin/shops/{id})
+    Route::middleware('permission:shop-settings.edit')->put('shop/profile', [\App\Http\Controllers\Api\ShopProfileController::class, 'update']);
+    Route::middleware('permission:shop-settings.edit')->post('shop/logo', [\App\Http\Controllers\Api\ShopProfileController::class, 'uploadLogo']);
+    Route::middleware('permission:shop-settings.edit')->delete('shop/logo', [\App\Http\Controllers\Api\ShopProfileController::class, 'removeLogo']);
+
     // ============================================================
     // ✅ SYSTEM CONFIG ROUTES (Super Admin only)
     // ============================================================

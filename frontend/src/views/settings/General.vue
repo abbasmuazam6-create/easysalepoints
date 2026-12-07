@@ -10,6 +10,7 @@
 
     <!-- Settings Form -->
     <form @submit.prevent="saveSettings" class="settings-form">
+      <fieldset :disabled="!canEdit" style="border: 0; padding: 0; margin: 0; min-width: 0">
       <!-- Logo & Shop Info in One Row -->
       <div class="form-section">
         <div class="form-row">
@@ -72,9 +73,12 @@
         </div>
       </div>
 
+      </fieldset>
+
       <!-- Actions -->
       <div class="form-actions">
-        <button type="submit" class="btn-save" :disabled="saving">
+        <span v-if="!canEdit" class="readonly-note">You can view these details. Ask your shop admin to change them.</span>
+        <button v-else type="submit" class="btn-save" :disabled="saving">
           <span v-if="saving" class="spinner"></span>
           {{ saving ? 'Saving...' : '💾 Save' }}
         </button>
@@ -89,10 +93,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useToastStore } from '@/stores/toast';
 import { useShopStore } from '@/stores/shop';
 import api from '@/api';
+import { usePermissions } from '@/composables/usePermissions';
+
+// Shop admins (shop-settings.edit) and super admins can change the current shop's details
+const { can } = usePermissions();
+const canEdit = computed(() => can('shop-settings.edit'));
 
 const toastStore = useToastStore();
 const { showToast } = toastStore;
@@ -151,7 +160,7 @@ async function handleLogoUpload(event: Event) {
       return;
     }
 
-    const res = await api.post(`/admin/shops/${shopId}/logo`, formData, {
+    const res = await api.post('/shop/logo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     
@@ -173,7 +182,7 @@ async function removeLogo() {
     const shopId = shopStore.currentShopId;
     if (!shopId) return;
     
-    await api.delete(`/admin/shops/${shopId}/logo`);
+    await api.delete('/shop/logo');
     form.value.logo = null;
     showToast('Logo removed', 'success');
     await shopStore.fetchShops(true);
@@ -215,7 +224,7 @@ async function saveSettings() {
       return;
     }
 
-    await api.put(`/admin/shops/${shopId}`, {
+    await api.put('/shop/profile', {
       name: form.value.name.trim(),
       phone: form.value.phone || '',
       address: form.value.address || '',
@@ -534,4 +543,5 @@ onMounted(() => {
     justify-content: center;
   }
 }
+.readonly-note { font-size: 13px; color: #6b7280; }
 </style>
