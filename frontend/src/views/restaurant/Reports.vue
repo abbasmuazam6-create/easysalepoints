@@ -1,9 +1,9 @@
 <template>
-  <div class="mp-page mp-scroll rp-page">
+  <div class="mp-page mp-scroll" style="gap: 10px">
     <!-- Period + actions -->
     <div class="mp-card mp-card-pad mp-toolbar" style="margin: 0">
       <div class="mp-tabs">
-        <button v-for="p in presets" :key="p.key" class="mp-tab" :class="{ active: preset === p.key }" @click="applyPreset(p.key)">{{ p.label }}</button>
+        <button v-for="x in presets" :key="x.key" class="mp-tab" :class="{ active: preset === x.key }" @click="applyPreset(x.key)">{{ x.label }}</button>
       </div>
       <input v-model="from" type="date" class="mp-input" @change="preset = 'custom'; load()" />
       <span class="mp-muted">to</span>
@@ -13,111 +13,96 @@
       <button class="mp-btn mp-btn-primary" :disabled="!r" @click="printPage"><font-awesome-icon icon="fa-solid fa-file-pdf" /> Print / PDF</button>
     </div>
 
-    <!-- Report sections -->
-    <div class="rp-tabs">
+    <!-- Which report -->
+    <div class="rp-tabs-bar">
       <button v-for="x in tabs" :key="x.key" class="rp-tab" :class="{ active: tab === x.key }" @click="tab = x.key">
-        <i :class="x.icon"></i> {{ x.label }}
+        <i :class="x.icon"></i>
+        <span>{{ x.label }}<span class="tab-sub">{{ x.sub }}</span></span>
       </button>
     </div>
 
     <div v-if="loading && !r" class="mp-empty">Loading…</div>
 
-    <div v-if="r" ref="reportEl" class="rp-page">
+    <div v-if="r" ref="reportEl" class="rp-shell">
       <!-- ================= OVERVIEW ================= -->
       <template v-if="tab === 'overview'">
-        <div class="rp-kpis rp-kpis-4">
-          <div class="rp-kpi">
-            <span class="rp-kpi-ic" style="background: #ecfdf5; color: #059669"><i class="fa-solid fa-cash-register"></i></span>
-            <div class="rp-kpi-l">Sales <DeltaChip :now="t.sales" :before="p?.sales" /></div>
-            <div class="rp-kpi-v">{{ fmt(t.sales) }}</div>
-            <div class="rp-kpi-s">{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</div>
+        <div class="kp-grid">
+          <div class="kp rs-blue">
+            <div class="kp-top"><span class="kp-l">Sales</span><span class="kp-ic"><i class="fa-solid fa-cash-register"></i></span></div>
+            <div class="kp-v">{{ fmt(t.sales) }}</div>
+            <div class="kp-s"><DeltaChip :now="t.sales" :before="p?.sales" /><span>{{ t.orders }} bills · avg {{ fmt(t.average_bill) }}</span></div>
           </div>
-          <div class="rp-kpi">
-            <span class="rp-kpi-ic" :style="t.net_profit >= 0 ? 'background:#ecfdf5;color:#059669' : 'background:#fef2f2;color:#dc2626'"><i class="fa-solid fa-sack-dollar"></i></span>
-            <div class="rp-kpi-l">{{ t.net_profit >= 0 ? 'Profit' : 'Loss' }} <DeltaChip :now="t.net_profit" :before="p?.net_profit" /></div>
-            <div class="rp-kpi-v" :class="t.net_profit >= 0 ? 'rp-good' : 'rp-bad'">{{ fmt(t.net_profit) }}</div>
-            <div class="rp-kpi-s">{{ margin }}% of sales</div>
+          <div class="kp" :class="t.net_profit >= 0 ? 'rs-green' : 'rs-rose'">
+            <div class="kp-top"><span class="kp-l">{{ t.net_profit >= 0 ? 'Profit' : 'Loss' }}</span><span class="kp-ic"><i class="fa-solid fa-sack-dollar"></i></span></div>
+            <div class="kp-v" :class="t.net_profit >= 0 ? 'good' : 'bad'">{{ fmt(t.net_profit) }}</div>
+            <div class="kp-s"><DeltaChip :now="t.net_profit" :before="p?.net_profit" /><span>{{ margin }}% of sales</span></div>
           </div>
-          <div class="rp-kpi">
-            <span class="rp-kpi-ic" style="background: #fffbeb; color: #d97706"><i class="fa-solid fa-receipt"></i></span>
-            <div class="rp-kpi-l">Costs <DeltaChip :now="costs" :before="prevCosts" lower-is-better /></div>
-            <div class="rp-kpi-v">{{ fmt(costs) }}</div>
-            <div class="rp-kpi-s">food, expenses &amp; wastage</div>
+          <div class="kp rs-amber">
+            <div class="kp-top"><span class="kp-l">Costs</span><span class="kp-ic"><i class="fa-solid fa-receipt"></i></span></div>
+            <div class="kp-v">{{ fmt(costs) }}</div>
+            <div class="kp-s"><DeltaChip :now="costs" :before="prevCosts" lower-is-better /><span>food, expenses &amp; wastage</span></div>
           </div>
-          <div class="rp-kpi">
-            <span class="rp-kpi-ic" style="background: #eff6ff; color: #2563eb"><i class="fa-solid fa-money-bill-wave"></i></span>
-            <div class="rp-kpi-l">Cash in drawer</div>
-            <div class="rp-kpi-v">{{ fmt(cashExpected) }}</div>
-            <div class="rp-kpi-s">should be there now</div>
+          <div class="kp rs-indigo">
+            <div class="kp-top"><span class="kp-l">Cash in drawer</span><span class="kp-ic"><i class="fa-solid fa-money-bill-wave"></i></span></div>
+            <div class="kp-v">{{ fmt(cashExpected) }}</div>
+            <div class="kp-s"><span>should be there now</span></div>
           </div>
         </div>
 
-        <ReportInsights :summary="r" :fmt="fmt" :limit="4" />
+        <ReportInsights :summary="r" :fmt="fmt" :limit="3" />
 
         <div class="rp-grid-2">
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-chart-line"></i></span> Sales trend</div>
-            <template v-if="days.length > 1">
-              <p class="rp-explain">Sales and profit for each day. Profit per day = sales − tax − food cost − expenses of that day.</p>
-              <SimpleChart type="bar" :labels="days.map((d) => dayShort(d.d))" :series="[{ label: 'Sales', values: days.map((d) => d.sales), color: '#059669' }, { label: 'Profit', values: days.map((d) => d.profit), color: '#0ea5e9' }]" :format="fmt" :height="230" />
-            </template>
-            <template v-else>
-              <p class="rp-explain">This period compared with {{ prevLabel || 'the period before' }}. Choose “7 days” or “This month” to see a daily trend.</p>
-              <SimpleChart type="bar" :labels="['Sales', 'Costs', 'Profit']" :series="[{ label: 'This period', values: [t.sales, costs, t.net_profit], color: '#059669' }, { label: 'Before', values: [p?.sales || 0, prevCosts || 0, p?.net_profit || 0], color: '#cbd5e1' }]" :format="fmt" :height="230" />
-            </template>
-          </div>
+          <ReportSection title="Sales trend" color="blue" icon="fa-solid fa-chart-line"
+            :subtitle="days.length > 1 ? 'Sales and profit for each day. Profit per day = sales − tax − food cost − expenses of that day.' : `This period compared with ${prevLabel || 'the period before'}. Choose “7 days” or “This month” for a daily trend.`">
+            <SimpleChart v-if="days.length > 1" type="bar" :labels="days.map((d) => dayShort(d.d))" :series="[{ label: 'Sales', values: days.map((d) => d.sales), color: '#0284c7' }, { label: 'Profit', values: days.map((d) => d.profit), color: '#059669' }]" :format="fmt" :height="240" />
+            <SimpleChart v-else type="bar" :labels="['Sales', 'Costs', 'Profit']" :series="[{ label: 'This period', values: [t.sales, costs, t.net_profit], color: '#0284c7' }, { label: 'Before', values: [p?.sales || 0, prevCosts || 0, p?.net_profit || 0], color: '#cbd5e1' }]" :format="fmt" :height="240" />
+          </ReportSection>
 
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-scale-balanced"></i></span> Where the money went</div>
-            <p class="rp-explain">Out of every rupee customers paid, how much went to tax, food, expenses and wastage, and how much was left as profit.</p>
+          <ReportSection title="Where the money went" color="green" icon="fa-solid fa-scale-balanced"
+            subtitle="Out of what customers paid: tax, food, expenses and wastage, and what was left as profit."
+            :figure="fmt(t.net_profit)" :figure-label="t.net_profit >= 0 ? 'profit' : 'loss'">
             <div class="rp-flow">
               <div v-for="f in flow" :key="f.label" class="rp-flow-row">
                 <span>{{ f.label }} <span class="mp-muted" style="font-size: 11px">{{ f.pct }}</span></span>
-                <b :style="{ color: f.minus ? '#b91c1c' : '#111827' }">{{ f.minus ? '− ' : '' }}{{ fmt(f.value) }}</b>
+                <b :style="{ color: f.minus ? '#b91c1c' : '#0f172a' }">{{ f.minus ? '− ' : '' }}{{ fmt(f.value) }}</b>
                 <div class="rp-flow-bar"><div :style="{ width: f.width + '%', background: f.color }"></div></div>
               </div>
               <div class="rp-flow-row rp-flow-total" :style="{ color: t.net_profit >= 0 ? '#047857' : '#b91c1c' }">
                 <span>= {{ t.net_profit >= 0 ? 'Profit' : 'Loss' }}</span><span>{{ fmt(t.net_profit) }}</span>
               </div>
             </div>
-            <p class="mp-muted" style="margin-top: 8px; font-size: 11px">
-              Not included: {{ r.open.orders }} unpaid running order(s) worth {{ fmt(r.open.amount) }} and {{ r.cancelled.orders }} cancelled bill(s).
-            </p>
-          </div>
+            <p class="mp-muted" style="margin-top: 10px; font-size: 11px">Not included: {{ r.open.orders }} unpaid running order(s) worth {{ fmt(r.open.amount) }} and {{ r.cancelled.orders }} cancelled bill(s).</p>
+          </ReportSection>
         </div>
       </template>
 
       <!-- ================= SALES ================= -->
       <template v-if="tab === 'sales'">
         <div class="rp-grid-2">
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-credit-card"></i></span> How customers paid</div>
-            <p class="rp-explain">Udhaar bills are on customers' khata and are not cash in hand yet.</p>
+          <ReportSection title="How customers paid" color="blue" icon="fa-solid fa-credit-card"
+            subtitle="Udhaar bills are on customers' khata and are not cash in hand yet." :figure="fmt(t.sales)" figure-label="total">
             <BreakdownChart :items="r.by_payment_method.map((x: any) => ({ label: paymentLabel(x.payment_method, settings), value: Number(x.amount), sub: x.orders + ' bills' }))" :fmt="fmt" center-label="received" />
-          </div>
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-utensils"></i></span> Dine-in, takeaway &amp; delivery</div>
-            <p class="rp-explain">Which type of order brings the most money, with the average bill for each.</p>
+          </ReportSection>
+          <ReportSection title="Dine-in, takeaway & delivery" color="blue" icon="fa-solid fa-utensils"
+            subtitle="Which type of order brings the most money, with the average bill for each." :figure="t.orders" figure-label="bills">
             <BreakdownChart :items="r.by_order_type.map((x: any) => ({ label: typeLabel(x.order_type), value: Number(x.amount), sub: `${x.orders} bills · avg ${fmt(Number(x.amount) / Math.max(1, x.orders))}` }))" :fmt="fmt" center-label="sales" />
-          </div>
+          </ReportSection>
         </div>
-
         <div class="rp-grid-2">
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-user-tie"></i></span> Sales by cashier</div>
-            <p class="rp-explain">Bills each cashier received payment for, and the discounts they gave.</p>
-            <SimpleChart v-if="r.by_cashier.length" type="bar" horizontal :labels="r.by_cashier.map((c: any) => c.cashier || '—')" :values="r.by_cashier.map((c: any) => Number(c.amount))" :format="fmt" :height="Math.max(120, r.by_cashier.length * 38)" />
-            <table class="rp-table" style="margin-top: 8px">
+          <ReportSection title="Sales by cashier" color="indigo" icon="fa-solid fa-user-tie"
+            subtitle="Bills each cashier took payment for, and the discounts they gave." :figure="fmt(t.discounts)" figure-label="discounts">
+            <SimpleChart v-if="r.by_cashier.length" type="bar" horizontal color="#4f46e5" :labels="r.by_cashier.map((c: any) => c.cashier || '—')" :values="r.by_cashier.map((c: any) => Number(c.amount))" :format="fmt" :height="Math.max(110, r.by_cashier.length * 36)" />
+            <div class="rs-divider"></div>
+            <table class="rp-table">
               <thead><tr><th>Cashier</th><th class="r">Bills</th><th class="r">Sales</th><th class="r">Discounts</th></tr></thead>
               <tbody>
                 <tr v-for="c in r.by_cashier" :key="c.cashier || 'x'"><td>{{ c.cashier || '—' }}</td><td class="r">{{ c.orders }}</td><td class="r">{{ fmt(c.amount) }}</td><td class="r" :class="Number(c.discounts) ? 'rp-bad' : ''">{{ fmt(c.discounts) }}</td></tr>
                 <tr v-if="!r.by_cashier.length"><td colspan="4" class="mp-muted">No sales</td></tr>
               </tbody>
             </table>
-          </div>
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-calendar-days"></i></span> Day by day</div>
-            <p class="rp-explain">Profit per day = sales − tax − food cost − expenses of that day.</p>
+          </ReportSection>
+          <ReportSection title="Day by day" color="green" icon="fa-solid fa-calendar-days"
+            subtitle="Profit per day = sales − tax − food cost − expenses of that day." :figure="days.length" figure-label="days">
             <table class="rp-table">
               <thead><tr><th>Date</th><th class="r">Bills</th><th class="r">Sales</th><th class="r">Avg bill</th><th class="r">Profit</th></tr></thead>
               <tbody>
@@ -126,29 +111,25 @@
               </tbody>
               <tfoot v-if="days.length"><tr><td>Total</td><td class="r">{{ sum(days, 'orders') }}</td><td class="r">{{ fmt(sum(days, 'sales')) }}</td><td class="r">{{ fmt(t.average_bill) }}</td><td class="r">{{ fmt(sum(days, 'profit')) }}</td></tr></tfoot>
             </table>
-          </div>
+          </ReportSection>
         </div>
       </template>
 
       <!-- ================= MENU ITEMS ================= -->
       <template v-if="tab === 'items'">
         <div class="rp-grid-2">
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-fire"></i></span> Top 10 by sales</div>
-            <p class="rp-explain">The items customers spend the most money on.</p>
-            <SimpleChart v-if="topBySales.length" type="bar" horizontal :labels="topBySales.map((i) => i.name)" :values="topBySales.map((i) => i.amount)" :format="fmt" :height="Math.max(140, topBySales.length * 30)" />
+          <ReportSection title="Top 10 by sales" color="amber" icon="fa-solid fa-fire" subtitle="The items customers spend the most money on.">
+            <SimpleChart v-if="topBySales.length" type="bar" horizontal color="#d97706" :labels="topBySales.map((i) => i.name)" :values="topBySales.map((i) => i.amount)" :format="fmt" :height="Math.max(150, topBySales.length * 30)" />
             <div v-else class="rp-bd-empty">No items sold</div>
-          </div>
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-coins"></i></span> Top 10 by profit</div>
-            <p class="rp-explain">Profit = sales − food cost. Only items with a cost or recipe are shown.</p>
-            <SimpleChart v-if="topByProfit.length" type="bar" horizontal color="#0ea5e9" :labels="topByProfit.map((i) => i.name)" :values="topByProfit.map((i) => i.profit)" :format="fmt" :height="Math.max(140, topByProfit.length * 30)" />
+          </ReportSection>
+          <ReportSection title="Top 10 by profit" color="green" icon="fa-solid fa-coins" subtitle="Profit = sales − food cost. Only items with a cost or recipe are shown.">
+            <SimpleChart v-if="topByProfit.length" type="bar" horizontal color="#059669" :labels="topByProfit.map((i) => i.name)" :values="topByProfit.map((i) => i.profit)" :format="fmt" :height="Math.max(150, topByProfit.length * 30)" />
             <div v-else class="rp-bd-empty">Set a cost or recipe for menu items to see profit per item</div>
-          </div>
+          </ReportSection>
         </div>
-        <div class="rp-section">
-          <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-list"></i></span> All items sold</div>
-          <p class="rp-explain">Margin = profit ÷ sales. Red margins are below 40%; “no cost” means the item has no cost or recipe yet.</p>
+        <ReportSection title="All items sold" color="amber" icon="fa-solid fa-list"
+          subtitle="Margin = profit ÷ sales. Red margins are below 40%; “no cost” means the item has no cost or recipe yet."
+          :figure="itemRows.length" figure-label="items">
           <table class="rp-table">
             <thead><tr><th>#</th><th>Item</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Food cost</th><th class="r">Profit</th><th class="r">Margin</th><th>Share of sales</th></tr></thead>
             <tbody>
@@ -162,15 +143,14 @@
             </tbody>
             <tfoot v-if="itemRows.length"><tr><td></td><td>Total</td><td></td><td class="r">{{ fmt(sum(itemRows, 'amount')) }}</td><td class="r">{{ fmt(sum(itemRows, 'cost')) }}</td><td class="r">{{ fmt(sum(itemRows, 'profit')) }}</td><td></td><td></td></tr></tfoot>
           </table>
-        </div>
+        </ReportSection>
       </template>
 
       <!-- ================= CASH & EXPENSES ================= -->
       <template v-if="tab === 'cash'">
         <div class="rp-grid-2">
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-money-bill-wave"></i></span> Day-end cash check</div>
-            <p class="rp-explain">Count the cash in the drawer, type it below, and see if it matches.</p>
+          <ReportSection title="Day-end cash check" color="indigo" icon="fa-solid fa-money-bill-wave"
+            subtitle="Count the cash in the drawer, type it below, and see if it matches." :figure="fmt(cashExpected)" figure-label="should be in drawer">
             <table class="rp-table">
               <tbody>
                 <tr><td>Cash bills</td><td class="r">{{ fmt(r.drawer?.cash_sales || 0) }}</td></tr>
@@ -181,20 +161,19 @@
                 <tr class="result"><td>= Cash that should be in drawer</td><td class="r">{{ fmt(cashExpected) }}</td></tr>
               </tbody>
             </table>
-            <div class="mp-field" style="margin: 10px 0 6px"><label class="mp-label">Cash counted in drawer</label><input v-model.number="cashCounted" type="number" class="mp-input" placeholder="Type the counted amount" /></div>
+            <div class="mp-field" style="margin: 12px 0 8px"><label class="mp-label">Cash counted in drawer</label><input v-model.number="cashCounted" type="number" class="mp-input" placeholder="Type the counted amount" /></div>
             <div v-if="cashCounted !== null && (cashCounted as any) !== ''" class="rp-ins" :class="cashDiff === 0 ? 'rp-ins-good' : 'rp-ins-bad'">
               <i class="rp-ins-ic" :class="cashDiff === 0 ? 'fa-solid fa-check' : 'fa-solid fa-triangle-exclamation'"></i>
               <div><div class="rp-ins-t">{{ cashDiff === 0 ? 'Balanced' : cashDiff > 0 ? `Extra cash: ${fmt(cashDiff)}` : `Cash short: ${fmt(Math.abs(cashDiff))}` }}</div>
                 <div class="rp-ins-x">{{ cashDiff === 0 ? 'The drawer matches the system.' : 'Check for an expense or payment that was not entered, or a bill paid by the wrong method.' }}</div></div>
             </div>
-            <p class="mp-muted" style="margin-top: 6px; font-size: 11px">Expenses and supplier payments marked “Drawer cash” are already subtracted above.</p>
-          </div>
+            <p class="mp-muted" style="margin-top: 8px; font-size: 11px">Expenses and supplier payments marked “Drawer cash” are already subtracted above.</p>
+          </ReportSection>
 
-          <div class="rp-section">
-            <div class="rp-h"><span class="rp-ic"><i class="fa-solid fa-wallet"></i></span> Expenses</div>
-            <p class="rp-explain">Running costs entered for these dates, by category.</p>
-            <BreakdownChart :items="r.expenses_by_category.map((e: any) => ({ label: e.category, value: Number(e.amount) }))" :fmt="fmt" center-label="expenses" empty-text="No expenses entered for this period" />
-          </div>
+          <ReportSection title="Expenses" color="orange" icon="fa-solid fa-wallet"
+            subtitle="Running costs entered for these dates, by category." :figure="fmt(t.expenses)" figure-label="total">
+            <BreakdownChart :items="r.expenses_by_category.map((e: any) => ({ label: e.category, value: Number(e.amount) }))" :fmt="fmt" center-label="expenses" :colors="['#ea580c', '#f59e0b', '#ef4444', '#8b5cf6', '#0ea5e9', '#14b8a6', '#64748b', '#ec4899']" empty-text="No expenses entered for this period" />
+          </ReportSection>
         </div>
       </template>
     </div>
@@ -208,6 +187,7 @@ import SimpleChart from '@/components/charts/SimpleChart.vue';
 import BreakdownChart from '@/components/charts/BreakdownChart.vue';
 import ReportInsights from '@/components/restaurant/ReportInsights.vue';
 import DeltaChip from '@/components/restaurant/DeltaChip.vue';
+import ReportSection from '@/components/restaurant/ReportSection.vue';
 import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { todayIso } from '@/api/staff';
@@ -226,10 +206,10 @@ const presets = [
   { key: 'month', label: 'This month' },
 ];
 const tabs = [
-  { key: 'overview', label: 'Overview', icon: 'fa-solid fa-gauge', title: 'Sales & Profit Overview' },
-  { key: 'sales', label: 'Sales', icon: 'fa-solid fa-cash-register', title: 'Sales Report' },
-  { key: 'items', label: 'Menu items', icon: 'fa-solid fa-bowl-food', title: 'Item-wise Sales Report' },
-  { key: 'cash', label: 'Cash & expenses', icon: 'fa-solid fa-wallet', title: 'Cash & Expenses Report' },
+  { key: 'overview', label: 'Overview', sub: 'profit at a glance', icon: 'fa-solid fa-gauge', title: 'Sales & Profit Overview' },
+  { key: 'sales', label: 'Sales', sub: 'payments, cashiers, days', icon: 'fa-solid fa-cash-register', title: 'Sales Report' },
+  { key: 'items', label: 'Menu items', sub: 'what sells & earns', icon: 'fa-solid fa-bowl-food', title: 'Item-wise Sales Report' },
+  { key: 'cash', label: 'Cash & expenses', sub: 'drawer check, costs', icon: 'fa-solid fa-wallet', title: 'Cash & Expenses Report' },
 ];
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
