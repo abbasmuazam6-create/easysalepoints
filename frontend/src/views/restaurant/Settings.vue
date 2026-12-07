@@ -115,6 +115,28 @@
           <div class="mp-field" style="margin-bottom: 8px"><label class="mp-label">Header line</label><input v-model="form.receipt_header" placeholder="e.g. Branch 2, Shahkas Khyber" class="mp-input" /></div>
           <div class="mp-field"><label class="mp-label">Footer</label><input v-model="form.receipt_footer" class="mp-input" /></div>
         </div>
+
+        <!-- Bill & KOT design, with live previews -->
+        <div class="mp-card mp-card-pad" style="grid-column: 1 / -1">
+          <div class="mp-card-title" style="justify-content: space-between">
+            <span>Bill &amp; kitchen ticket design</span>
+            <div class="mp-tabs">
+              <button class="mp-tab" :class="{ active: previewKind === 'bill' }" @click="previewKind = 'bill'">Bill</button>
+              <button class="mp-tab" :class="{ active: previewKind === 'kot' }" @click="previewKind = 'kot'">Kitchen ticket</button>
+            </div>
+          </div>
+          <p class="mp-muted" style="margin: 0 0 10px">Click a design to use it. The preview updates as you change the settings above; paper is cut right after the last line.</p>
+          <div class="design-grid">
+            <button v-for="d in designs" :key="d.key" type="button" class="design" :class="{ on: (form.receipt_style || 'bold') === d.key }" @click="form.receipt_style = d.key">
+              <div class="design-head">
+                <span class="design-radio"><span></span></span>
+                <div><div class="design-name">{{ d.name }}</div><div class="design-desc">{{ d.desc }}</div></div>
+                <span v-if="(form.receipt_style || 'bold') === d.key" class="mp-badge mp-badge-green" style="margin-left: auto">Selected</span>
+              </div>
+              <TicketPreview :html="previewHtml(d.key)" :width-mm="form.paper_width_mm || 80" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- ============ STOCK ============ -->
@@ -132,9 +154,10 @@
 <script setup lang="ts">
 import '@/styles/module-pages.css';
 import { ref, computed, onMounted } from 'vue';
-import { restaurantApi, apiError, type RestaurantSettings, type RestaurantOrder } from '@/api/restaurant';
+import { restaurantApi, apiError, type RestaurantSettings } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
-import { printReceipt } from '@/utils/restaurantPrint';
+import { printReceipt, printKot, previewDocument, sampleOrder } from '@/utils/restaurantPrint';
+import TicketPreview from '@/components/restaurant/TicketPreview.vue';
 import { useToastStore } from '@/stores/toast';
 
 const { showToast } = useToastStore();
@@ -209,24 +232,21 @@ async function save() {
   }
 }
 
+const previewKind = ref<'bill' | 'kot'>('bill');
+const designs = [
+  { key: 'bold' as const, name: 'Bold', desc: 'Black heading bands and total bar. Very clear, uses more ink/paper heat.' },
+  { key: 'light' as const, name: 'Light', desc: 'Same layout with outlines instead of black blocks. Uses less ink, printer head lasts longer.' },
+];
+function previewHtml(style: 'bold' | 'light') {
+  if (!form.value || !shop.value) return '';
+  return previewDocument(previewKind.value, form.value, shop.value, style, logoUrl());
+}
+
 function testPrint() {
   if (!form.value || !shop.value) return;
-  const tax = Math.round(1500 * form.value.tax_percent) / 100;
-  const sample = {
-    id: 0, order_no: 'RO-SAMPLE-0007', business_date: '', token_no: 7,
-    token_label: tokenExample.value, order_type: 'dine_in', table_label: parsedTables.value[0] || 'T1',
-    status: 'paid', kitchen_status: 'pending', subtotal: 1500, discount_amount: 0,
-    service_charge_percent: 0, service_charge_amount: 0, tax_percent: form.value.tax_percent,
-    tax_amount: tax, delivery_fee: 0, total: 1500 + tax, paid_amount: 1500 + tax, change_amount: 0,
-    payment_method: 'cash', receipt_print_count: 0, kot_print_count: 0, created_at: new Date().toISOString(),
-    items: [
-      { menu_item_id: null, name: 'Chicken Tikka', name_ur: 'چکن تکہ', unit_price: 450, quantity: 2, line_total: 900 },
-      { menu_item_id: null, name: 'Naan', name_ur: 'نان', unit_price: 50, quantity: 4, line_total: 200, notes: 'Extra crispy' },
-      { menu_item_id: null, name: 'Soft Drink', name_ur: null, unit_price: 200, quantity: 2, line_total: 400 },
-    ],
-    user: { id: 0, name: 'Sample cashier' },
-  } as unknown as RestaurantOrder;
-  printReceipt(sample, form.value, shop.value, 1, false, logoUrl());
+  const sample = sampleOrder(form.value, { token: tokenExample.value, table: parsedTables.value[0] || 'Table 1', addOn: previewKind.value === 'kot' });
+  if (previewKind.value === 'kot') printKot(sample, form.value, 1, false);
+  else printReceipt(sample, form.value, shop.value, 1, false, logoUrl());
 }
 
 onMounted(async () => {
@@ -243,4 +263,15 @@ onMounted(async () => {
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #065f46; font-size: 12px; font-weight: 600; }
 .chip button { border: none; background: transparent; color: #9ca3af; cursor: pointer; font-size: 10px; padding: 0 4px; }
 .chip button:hover { color: #dc2626; }
+
+.design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.design { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px; background: #f8fafc; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+.design:hover { border-color: #a7f3d0; }
+.design.on { border-color: #059669; background: #f0fdf4; }
+.design-head { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
+.design-radio { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; border-radius: 999px; border: 2px solid #94a3b8; display: inline-flex; align-items: center; justify-content: center; }
+.design.on .design-radio { border-color: #059669; }
+.design.on .design-radio span { width: 8px; height: 8px; border-radius: 999px; background: #059669; }
+.design-name { font-size: 14px; font-weight: 800; color: #111827; }
+.design-desc { font-size: 12px; color: #64748b; margin-top: 1px; }
 </style>

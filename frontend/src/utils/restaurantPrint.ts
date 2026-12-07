@@ -84,6 +84,26 @@ function baseCss(width: number): string {
     .k-done .k-name { font-size: ${f(12)}; font-weight: 600; text-decoration: line-through; }
     .k-new { font-size: ${f(10)}; font-weight: 900; background: #000; color: #fff; padding: 0 3px; margin-right: 3px; vertical-align: middle; }
     .k-notes { border: 2px solid #000; padding: 4px 6px; font-size: ${f(14)}; font-weight: 800; margin-top: 5px; }
+
+    /* LIGHT design: same layout, outlines instead of solid black, lighter weights (less ink, paper lasts longer) */
+    .light .band { background: none; color: #000; border-top: 1px solid #000; border-bottom: 1px solid #000; font-weight: 700; letter-spacing: 3px; padding: 2px 0; }
+    .light .band.big { font-size: ${f(15)}; border-width: 1.5px; }
+    .light .shop { font-weight: 800; }
+    .light .tokenbox { border: 1px solid #000; }
+    .light .tokenbox .t-v { font-weight: 800; }
+    .light .tokenbox .t-type { font-weight: 700; }
+    .light .stamp { border: 1px dashed #000; font-weight: 700; letter-spacing: 1px; }
+    .light .rule2 { border-top-width: 1px; }
+    .light table.items th { border-bottom-width: 1px; font-weight: 700; }
+    .light table.items td { border-bottom: 0; }
+    .light .iname { font-weight: 600; }
+    .light .grand { background: none; color: #000; border-top: 1px solid #000; border-bottom: 3px double #000; padding: 4px 0; font-weight: 800; }
+    .light .grand .g-v { font-size: ${f(18)}; }
+    .light .thanks { font-weight: 600; }
+    .light .k-qty { border-width: 1px; font-weight: 800; }
+    .light .k-name { font-weight: 700; }
+    .light .k-new { background: none; color: #000; border: 1px solid #000; font-weight: 800; }
+    .light .k-notes { border-width: 1px; font-weight: 700; }
   `;
 }
 
@@ -248,7 +268,13 @@ function fitPaperToBill(doc: Document, width: number): void {
   doc.head.appendChild(style);
 }
 
-function printHtml(body: string, width: number, title: string): void {
+/** Full HTML document for printing or previewing. style: 'bold' (default) or 'light'. */
+export function ticketDocument(body: string, width: number, title: string, style: string = 'bold'): string {
+  const cls = style === 'light' ? 'light' : 'bold';
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${baseCss(width)}</style></head><body class="${cls}">${body}</body></html>`;
+}
+
+function printHtml(body: string, width: number, title: string, style: string = 'bold'): void {
   const iframe = document.createElement('iframe');
   // Off-screen but with real width, so the bill can be measured before printing
   iframe.style.position = 'fixed';
@@ -262,7 +288,7 @@ function printHtml(body: string, width: number, title: string): void {
   const doc = iframe.contentWindow?.document;
   if (!doc) return;
   doc.open();
-  doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${baseCss(width)}</style></head><body>${body}</body></html>`);
+  doc.write(ticketDocument(body, width, title, style));
   doc.close();
 
   const go = () => {
@@ -299,13 +325,13 @@ export function printReceipt(
   const body = Array.from({ length: n }, (_, i) =>
     receiptHtml(order, settings, shop, { duplicate, copyNo: i + 1, copies: n, logoUrl })
   ).join('');
-  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`);
+  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style);
 }
 
 export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
   const body = Array.from({ length: n }, () => kotHtml(order, settings, { duplicate })).join('');
-  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`);
+  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style);
 }
 
 /** KOT + bill in ONE print job (one dialog), e.g. when an order is paid at the counter. */
@@ -325,5 +351,45 @@ export function printKotAndReceipt(
       receiptHtml(order, settings, shop, { duplicate: false, copyNo: i + 1, copies: r, logoUrl })
     ),
   ];
-  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`);
+  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style);
+}
+
+/** A realistic sample order for previews and test prints. */
+export function sampleOrder(settings: RestaurantSettings, opts: { table?: string; token?: string; addOn?: boolean } = {}): RestaurantOrder {
+  const subtotal = 3260;
+  const discount = 100;
+  const tax = Math.round((subtotal - discount) * Number(settings.tax_percent || 0)) / 100;
+  const total = subtotal - discount + tax;
+  return {
+    id: 0, order_no: 'RO-SAMPLE-0027', business_date: '', token_no: 27,
+    token_label: opts.token || 'A-27', order_type: 'dine_in', table_label: opts.table || 'Table 4',
+    status: 'paid', kitchen_status: 'pending', kitchen_round: opts.addOn ? 2 : 1,
+    subtotal, discount_amount: discount, service_charge_percent: 0, service_charge_amount: 0,
+    tax_percent: settings.tax_percent || 0, tax_amount: tax, delivery_fee: 0,
+    total, paid_amount: total, change_amount: Math.ceil(total / 500) * 500 - total,
+    payment_method: 'cash', receipt_print_count: 0, kot_print_count: 0, created_at: new Date().toISOString(),
+    notes: 'Serve together',
+    items: [
+      { menu_item_id: null, name: 'Chicken Karahi (Full)', name_ur: 'چکن کڑاہی', unit_price: 1800, quantity: 1, line_total: 1800, done_quantity: opts.addOn ? 1 : 0, notes: 'Less spicy' },
+      { menu_item_id: null, name: 'Seekh Kabab', name_ur: 'سیخ کباب', unit_price: 500, quantity: 2, line_total: 1000, done_quantity: 0 },
+      { menu_item_id: null, name: 'Naan', name_ur: 'نان', unit_price: 40, quantity: 4, line_total: 160, done_quantity: 0 },
+      { menu_item_id: null, name: 'Cold Drink 1.5L', name_ur: null, unit_price: 300, quantity: 1, line_total: 300, done_quantity: 0 },
+    ],
+    user: { id: 0, name: 'Cashier' },
+  } as unknown as RestaurantOrder;
+}
+
+/** Bill or KOT preview as a full HTML document, for an <iframe srcdoc> in Settings. */
+export function previewDocument(
+  kind: 'bill' | 'kot',
+  settings: RestaurantSettings,
+  shop: RestaurantShopInfo,
+  style: 'bold' | 'light',
+  logoUrl?: string | null
+): string {
+  const order = sampleOrder(settings, { addOn: kind === 'kot' });
+  const body = kind === 'kot'
+    ? kotHtml(order, settings, { duplicate: false })
+    : receiptHtml(order, settings, shop, { duplicate: false, copyNo: 1, copies: 1, logoUrl });
+  return ticketDocument(body, settings.paper_width_mm || 80, 'Preview', style);
 }
