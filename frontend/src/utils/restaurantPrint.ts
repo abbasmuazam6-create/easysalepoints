@@ -274,7 +274,12 @@ export function ticketDocument(body: string, width: number, title: string, style
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${baseCss(width)}</style></head><body class="${cls}">${body}</body></html>`;
 }
 
-function printHtml(body: string, width: number, title: string, style: string = 'bold'): void {
+/**
+ * fit = 'exact'  : page length set to each bill (best for PDF / drivers that accept custom sizes)
+ * fit = 'printer': no page size; bill drawn at the printer's print width (72 mm on 80 mm paper,
+ *                  48 mm on 58 mm) and the driver's roll paper size (e.g. 80 x 3276 mm) ends the bill.
+ */
+function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact'): void {
   const iframe = document.createElement('iframe');
   // Off-screen but with real width, so the bill can be measured before printing
   iframe.style.position = 'fixed';
@@ -293,7 +298,13 @@ function printHtml(body: string, width: number, title: string, style: string = '
 
   const go = () => {
     try {
-      fitPaperToBill(doc, width);
+      if (fit === 'printer') {
+        const st = doc.createElement('style');
+        st.textContent = `.ticket { width: ${width === 58 ? '48mm' : '72mm'} !important; padding-left: 0 !important; padding-right: 0 !important; }`;
+        doc.head.appendChild(st);
+      } else {
+        fitPaperToBill(doc, width);
+      }
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
     } finally {
@@ -325,13 +336,13 @@ export function printReceipt(
   const body = Array.from({ length: n }, (_, i) =>
     receiptHtml(order, settings, shop, { duplicate, copyNo: i + 1, copies: n, logoUrl })
   ).join('');
-  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style);
+  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
 }
 
 export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
   const body = Array.from({ length: n }, () => kotHtml(order, settings, { duplicate })).join('');
-  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style);
+  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
 }
 
 /** KOT + bill in ONE print job (one dialog), e.g. when an order is paid at the counter. */
@@ -351,7 +362,7 @@ export function printKotAndReceipt(
       receiptHtml(order, settings, shop, { duplicate: false, copyNo: i + 1, copies: r, logoUrl })
     ),
   ];
-  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style);
+  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
 }
 
 /** A realistic sample order for previews and test prints. */

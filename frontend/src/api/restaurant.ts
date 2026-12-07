@@ -30,6 +30,7 @@ export interface RestaurantSettings {
   paper_width_mm: number;
   receipt_language: 'en' | 'ur' | 'both';
   receipt_style?: 'bold' | 'light';
+  receipt_fit?: 'exact' | 'printer';
   receipt_header: string;
   receipt_footer: string;
   show_logo_on_receipt: boolean;

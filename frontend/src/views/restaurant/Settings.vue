@@ -99,6 +99,13 @@
             <div class="mp-field"><label class="mp-label">KOT copies</label><select v-model.number="form.kot_copies" class="mp-select"><option v-for="n in [0, 1, 2, 3]" :key="n" :value="n">{{ n }}</option></select></div>
             <div class="mp-field"><label class="mp-label">Paper width</label><select v-model.number="form.paper_width_mm" class="mp-select"><option :value="80">80 mm</option><option :value="58">58 mm</option></select></div>
             <div class="mp-field">
+              <label class="mp-label">Bill length</label>
+              <select v-model="form.receipt_fit" class="mp-select">
+                <option value="exact">Exact length (app sets it)</option>
+                <option value="printer">Let the printer decide (roll paper)</option>
+              </select>
+            </div>
+            <div class="mp-field">
               <label class="mp-label">Bill language</label>
               <select v-model="form.receipt_language" class="mp-select"><option value="en">English</option><option value="ur">Urdu</option><option value="both">English + Urdu</option></select>
             </div>
@@ -108,6 +115,10 @@
             <label><input v-model="form.auto_print_kot" type="checkbox" /> Print KOT automatically when an order is sent</label>
             <label><input v-model="form.auto_print_receipt" type="checkbox" /> Print bill automatically after payment</label>
           </div>
+          <p class="mp-muted" style="margin-top: 8px; font-size: 12px">
+            <b>Blank paper after the bill, or bill printed too small?</b> Choose <b>“Let the printer decide”</b>, then in the print window set
+            <b>Paper size</b> to the printer's roll size (e.g. <b>80 x 3276 mm</b>), <b>Margins: None</b>, <b>Scale: Default</b>.
+          </p>
         </div>
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Bill text</div>
