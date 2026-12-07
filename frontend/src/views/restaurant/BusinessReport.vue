@@ -51,8 +51,8 @@
             </tbody>
           </table>
           <div>
-            <div class="rp-note">Sales by day</div>
-            <SimpleChart v-if="(s.by_day || []).length" :labels="s.by_day.map((x: any) => dayShort(x.d))" :values="s.by_day.map((x: any) => Number(x.sales))" :format="fmt" :height="210" />
+            <div class="rp-note">Sales and profit by day</div>
+            <SimpleChart v-if="dayRows.length" type="bar" :labels="dayRows.map((x) => dayShort(x.d))" :series="[{ label: 'Sales', values: dayRows.map((x) => x.sales), color: '#059669' }, { label: 'Profit', values: dayRows.map((x) => x.profit), color: '#0ea5e9' }]" :format="fmt" :height="230" />
             <p class="mp-muted" style="margin-top: 6px">Not in the figures: {{ s.open.orders }} unpaid running order(s) worth {{ fmt(s.open.amount) }}; {{ s.cancelled.orders }} cancelled bill(s) worth {{ fmt(s.cancelled.amount) }}.</p>
           </div>
         </div>
@@ -78,24 +78,27 @@
       <div class="rp-section">
         <div class="rp-h"><span class="rp-no">3</span> Sales — how, when and by whom</div>
         <p class="rp-explain">How customers paid, which order types bring the money, each cashier's sales and discounts, and the hours to keep full staff.</p>
-        <div class="rp-cols">
-          <table class="rp-table">
-            <thead><tr><th>Payment method</th><th class="r">Bills</th><th class="r">Amount</th></tr></thead>
-            <tbody><tr v-for="p in s.by_payment_method" :key="p.payment_method || 'x'"><td>{{ paymentLabel(p.payment_method, settings) }}</td><td class="r">{{ p.orders }}</td><td class="r">{{ fmt(p.amount) }}</td></tr></tbody>
-            <tfoot><tr><td>Total</td><td class="r">{{ sumBy(s.by_payment_method, 'orders') }}</td><td class="r">{{ fmt(sumBy(s.by_payment_method, 'amount')) }}</td></tr></tfoot>
-          </table>
-          <table class="rp-table">
-            <thead><tr><th>Order type</th><th class="r">Bills</th><th class="r">Amount</th></tr></thead>
-            <tbody><tr v-for="p in s.by_order_type" :key="p.order_type"><td>{{ typeLabel(p.order_type) }}</td><td class="r">{{ p.orders }}</td><td class="r">{{ fmt(p.amount) }}</td></tr></tbody>
-            <tfoot><tr><td>Total</td><td class="r">{{ sumBy(s.by_order_type, 'orders') }}</td><td class="r">{{ fmt(sumBy(s.by_order_type, 'amount')) }}</td></tr></tfoot>
-          </table>
+        <div class="rp-grid-2">
+          <div>
+            <div class="rp-note">How customers paid</div>
+            <BreakdownChart :items="(s.by_payment_method || []).map((x: any) => ({ label: paymentLabel(x.payment_method, settings), value: Number(x.amount), sub: x.orders + ' bills' }))" :fmt="fmt" center-label="received" />
+          </div>
+          <div>
+            <div class="rp-note">Order types</div>
+            <BreakdownChart :items="(s.by_order_type || []).map((x: any) => ({ label: typeLabel(x.order_type), value: Number(x.amount), sub: `${x.orders} bills · avg ${fmt(Number(x.amount) / Math.max(1, x.orders))}` }))" :fmt="fmt" center-label="sales" />
+          </div>
+          <div>
+            <div class="rp-note">Sales by hour of the day</div>
+            <SimpleChart v-if="hourRows.length" type="bar" color="#f59e0b" :labels="hourRows.map((h: any) => hourLabel(Number(h.h)))" :values="hourRows.map((h: any) => Number(h.sales))" :format="fmt" :height="200" />
+            <div v-else class="rp-bd-empty">No sales</div>
+          </div>
           <table class="rp-table">
             <thead><tr><th>Cashier</th><th class="r">Bills</th><th class="r">Sales</th><th class="r">Discounts</th></tr></thead>
-            <tbody><tr v-for="c in s.by_cashier" :key="c.cashier || 'x'"><td>{{ c.cashier || '—' }}</td><td class="r">{{ c.orders }}</td><td class="r">{{ fmt(c.amount) }}</td><td class="r" :class="Number(c.discounts) ? 'rp-bad' : ''">{{ fmt(c.discounts) }}</td></tr></tbody>
-          </table>
-          <table class="rp-table">
-            <thead><tr><th>Busiest hours</th><th class="r">Bills</th><th class="r">Sales</th></tr></thead>
-            <tbody><tr v-for="h in busiestHours" :key="h.h"><td>{{ hourLabel(h.h) }}</td><td class="r">{{ h.orders }}</td><td class="r">{{ fmt(h.sales) }}</td></tr></tbody>
+            <tbody>
+              <tr v-for="c in s.by_cashier" :key="c.cashier || 'x'"><td>{{ c.cashier || '—' }}</td><td class="r">{{ c.orders }}</td><td class="r">{{ fmt(c.amount) }}</td><td class="r" :class="Number(c.discounts) ? 'rp-bad' : ''">{{ fmt(c.discounts) }}</td></tr>
+              <tr v-if="!(s.by_cashier || []).length"><td colspan="4" class="mp-muted">No sales</td></tr>
+            </tbody>
+            <tfoot v-if="(s.by_cashier || []).length"><tr><td>Total</td><td class="r">{{ sumBy(s.by_cashier, 'orders') }}</td><td class="r">{{ fmt(sumBy(s.by_cashier, 'amount')) }}</td><td class="r">{{ fmt(sumBy(s.by_cashier, 'discounts')) }}</td></tr></tfoot>
           </table>
         </div>
       </div>
@@ -103,7 +106,18 @@
       <!-- ================= 3. MENU ITEMS ================= -->
       <div class="rp-section">
         <div class="rp-h"><span class="rp-no">4</span> Menu items — what sells and what earns</div>
-        <p class="rp-explain">Margin = profit ÷ sales. Items without a cost or recipe show 100% margin, so set their cost in Menu for a true picture.</p>
+        <p class="rp-explain">Margin = profit ÷ sales. Items without a cost or recipe show “no cost”; set their cost in Menu for a true picture.</p>
+        <div v-if="itemRows.length" class="rp-grid-2" style="margin-bottom: 10px">
+          <div>
+            <div class="rp-note">Top 10 by sales</div>
+            <SimpleChart type="bar" horizontal :labels="topBySales.map((i) => i.name)" :values="topBySales.map((i) => i.amount)" :format="fmt" :height="Math.max(140, topBySales.length * 28)" />
+          </div>
+          <div>
+            <div class="rp-note">Top 10 by profit</div>
+            <SimpleChart v-if="topByProfit.length" type="bar" horizontal color="#0ea5e9" :labels="topByProfit.map((i) => i.name)" :values="topByProfit.map((i) => i.profit)" :format="fmt" :height="Math.max(140, topByProfit.length * 28)" />
+            <div v-else class="rp-bd-empty">Set a cost or recipe for menu items to see profit per item</div>
+          </div>
+        </div>
         <table class="rp-table">
           <thead><tr><th>#</th><th>Item</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Food cost</th><th class="r">Profit</th><th class="r">Margin</th></tr></thead>
           <tbody>
@@ -192,12 +206,15 @@
       <div class="rp-section">
         <div class="rp-h"><span class="rp-no">8</span> Expenses</div>
         <p class="rp-explain">Running costs by category. Expenses marked "Drawer cash" are also subtracted from the cash drawer.</p>
+        <div class="rp-grid-2">
+        <BreakdownChart :items="(s.expenses_by_category || []).map((e: any) => ({ label: e.category, value: Number(e.amount) }))" :fmt="fmt" center-label="expenses" empty-text="No expenses entered" />
         <table class="rp-table">
           <thead><tr><th>Category</th><th class="r">Amount</th><th class="r">Share</th></tr></thead>
           <tbody><tr v-for="e in s.expenses_by_category" :key="e.category"><td>{{ e.category }}</td><td class="r">{{ fmt(e.amount) }}</td><td class="r">{{ pct(e.amount, t.expenses) }}</td></tr>
             <tr v-if="!s.expenses_by_category.length"><td colspan="3" class="mp-muted">No expenses entered</td></tr></tbody>
           <tfoot><tr><td>Total</td><td class="r">{{ fmt(t.expenses) }}</td><td></td></tr></tfoot>
         </table>
+        </div>
       </div>
 
       <!-- ================= 8. STAFF ================= -->
@@ -231,6 +248,7 @@ import { ref, computed, onMounted } from 'vue';
 import api from '@/api';
 import SimpleChart from '@/components/charts/SimpleChart.vue';
 import ReportInsights from '@/components/restaurant/ReportInsights.vue';
+import BreakdownChart from '@/components/charts/BreakdownChart.vue';
 import DeltaChip from '@/components/restaurant/DeltaChip.vue';
 import { REPORT_GLOSSARY } from '@/utils/reportInsights';
 import { money, apiError, paymentLabel, ORDER_TYPE_LABELS } from '@/api/restaurant';
@@ -287,7 +305,9 @@ const dayRows = computed(() => {
     .sort((a, b) => a.d.localeCompare(b.d));
 });
 const margin = computed(() => (Number(t.value.sales) > 0 ? Math.round((Number(t.value.net_profit) / Number(t.value.sales)) * 100) : 0));
-const busiestHours = computed(() => [...(r.value?.by_hour || [])].sort((a: any, b: any) => Number(b.sales) - Number(a.sales)).slice(0, 6));
+const hourRows = computed(() => [...(r.value?.by_hour || [])].sort((a: any, b: any) => Number(a.h) - Number(b.h)));
+const topBySales = computed(() => [...itemRows.value].sort((a: any, b: any) => b.amount - a.amount).slice(0, 10));
+const topByProfit = computed(() => itemRows.value.filter((i: any) => i.cost > 0).sort((a: any, b: any) => b.profit - a.profit).slice(0, 10));
 const itemRows = computed(() =>
   (s.value.top_items || []).map((i: any) => {
     const amount = Number(i.amount);

@@ -1,6 +1,9 @@
 // Plain-language findings for the owner, worked out from the report data.
 // Every sentence is based only on numbers in the report, so it can be checked against the tables.
 
+/** Colours used by report charts, in order. */
+export const CHART_COLORS = ['#059669', '#0ea5e9', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#ec4899', '#64748b', '#84cc16', '#f97316'];
+
 export type Tone = 'good' | 'bad' | 'warn' | 'info';
 export interface Insight { tone: Tone; icon: string; title: string; text: string }
 
