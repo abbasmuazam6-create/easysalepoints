@@ -30,9 +30,10 @@ function itemName(it: { name: string; name_ur?: string | null }, lang: string): 
 function baseCss(width: number): string {
   const w = width === 58 ? '54mm' : '76mm';
   return `
-    @page { size: ${width}mm auto; margin: 0; }
+    @page { margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Courier New', monospace; color: #000; }
+    html, body { margin: 0; padding: 0; }
+    body { font-family: 'Courier New', monospace; color: #000; }
     .ticket { width: ${w}; padding: 2mm 1mm 4mm; font-size: 12px; line-height: 1.3; page-break-after: always; }
     .ticket:last-child { page-break-after: auto; }
     .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
@@ -149,13 +150,34 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
   </div>`;
 }
 
+/**
+ * Thermal printers use roll paper: set the page to exactly the bill's height,
+ * otherwise the browser uses the printer's default paper length (e.g. 297 mm)
+ * and feeds blank paper after the bill. Every copy is one page of this size.
+ */
+function fitPaperToBill(doc: Document, width: number): void {
+  const mm = (px: number) => Math.max(40, Math.ceil((px * 25.4) / 96) + 2); // px -> mm, a little space before the cut
+  const tickets = Array.from(doc.querySelectorAll<HTMLElement>('.ticket'));
+  const heights = tickets.map((t) => mm(t.getBoundingClientRect().height));
+  // Default page = tallest ticket; each ticket also gets its own named page (bill and KOT differ in length)
+  let css = `@page { size: ${width}mm ${Math.max(40, ...heights)}mm; margin: 0; }`;
+  tickets.forEach((t, i) => {
+    css += ` @page t${i} { size: ${width}mm ${heights[i]}mm; margin: 0; }`;
+    t.style.setProperty('page', `t${i}`);
+  });
+  const style = doc.createElement('style');
+  style.textContent = css;
+  doc.head.appendChild(style);
+}
+
 function printHtml(body: string, width: number, title: string): void {
   const iframe = document.createElement('iframe');
+  // Off-screen but with real width, so the bill can be measured before printing
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-10000px';
+  iframe.style.top = '0';
+  iframe.style.width = `${width}mm`;
+  iframe.style.height = '10px';
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
@@ -167,6 +189,7 @@ function printHtml(body: string, width: number, title: string): void {
 
   const go = () => {
     try {
+      fitPaperToBill(doc, width);
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
     } finally {
