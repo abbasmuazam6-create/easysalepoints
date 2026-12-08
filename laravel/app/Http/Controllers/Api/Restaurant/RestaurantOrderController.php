@@ -432,6 +432,7 @@ class RestaurantOrderController extends RestaurantBaseController
             'items' => 'required|array|min:1|max:200',
             'items.*.menu_item_id' => 'required|integer',
             'items.*.quantity' => 'required|numeric|min:0.001|max:9999',
+            'items.*.amount' => 'nullable|numeric|min:1|max:9999999', // sell by amount (e.g. Rs 200 worth)
             'items.*.notes' => 'nullable|string|max:255',
         ];
     }
@@ -452,6 +453,12 @@ class RestaurantOrderController extends RestaurantBaseController
         ];
     }
 
+    protected function hasAmountColumn(): bool
+    {
+        static $has = null;
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('restaurant_order_items', 'amount_entered');
+    }
+
     /** Re-price every line from the menu (server is the source of truth) and recompute totals. */
     protected function writeItemsAndTotals(Order $order, Shop $shop, array $settings, array $lines, float $discount): void
     {
@@ -469,16 +476,24 @@ class RestaurantOrderController extends RestaurantBaseController
             if (!$item->is_available) {
                 throw new \RuntimeException("{$item->name} is sold out.");
             }
-            $qty = (float) $line['quantity'];
-            if (!$item->allow_decimal_qty && floor($qty) != $qty) {
-                throw new \RuntimeException("{$item->name} must be ordered in whole numbers.");
-            }
-
             $price = (float) $item->price;
             $cost = (float) ($item->cost_price ?? 0);
-            $lineTotal = round($price * $qty, 2);
+            $amount = isset($line['amount']) && $line['amount'] !== null && $line['amount'] !== '' ? round((float) $line['amount'], 2) : null;
 
-            $order->items()->create([
+            if ($amount !== null && $price > 0) {
+                // Sold by amount: the bill shows exactly the typed amount; quantity = amount / price
+                $qty = max(0.001, round($amount / $price, 3));
+                $lineTotal = $amount;
+            } else {
+                $amount = null;
+                $qty = (float) $line['quantity'];
+                if (!$item->allow_decimal_qty && floor($qty) != $qty) {
+                    throw new \RuntimeException("{$item->name} must be ordered in whole numbers.");
+                }
+                $lineTotal = round($price * $qty, 2);
+            }
+
+            $row = [
                 'menu_item_id' => $item->id,
                 'name' => $item->name,
                 'name_ur' => $item->name_ur,
@@ -488,7 +503,11 @@ class RestaurantOrderController extends RestaurantBaseController
                 'quantity' => $qty,
                 'line_total' => $lineTotal,
                 'notes' => $line['notes'] ?? null,
-            ]);
+            ];
+            if ($this->hasAmountColumn()) {
+                $row['amount_entered'] = $amount; // only after the 2026_12_08 migration has run
+            }
+            $order->items()->create($row);
 
             $subtotal += $lineTotal;
             $costTotal += round($cost * $qty, 2);

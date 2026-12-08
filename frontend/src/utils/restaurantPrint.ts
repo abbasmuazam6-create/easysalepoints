@@ -130,7 +130,7 @@ function receiptHtml(
   const lines = order.items
     .map(
       (it) => `<tr>
-        <td><div class="iname">${itemName(it, lang)}</div>${it.notes ? `<div class="inote">» ${esc(it.notes)}</div>` : ''}</td>
+        <td><div class="iname">${itemName(it, lang)}</div>${it.amount_entered ? `<div class="inote">${esc(settings.currency || 'Rs')} ${num(it.amount_entered)} worth</div>` : ''}${it.notes ? `<div class="inote">» ${esc(it.notes)}</div>` : ''}</td>
         <td class="num">${qty(it.quantity)}</td>
         <td class="num">${num(it.unit_price)}</td>
         <td class="num b">${num(it.line_total)}</td></tr>`
@@ -216,6 +216,7 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
         fresh += left;
         out += `<div class="k-row"><div class="k-qty">${qty(left)}</div><div>
           <div class="k-name">${round > 1 ? '<span class="k-new">NEW</span>' : ''}${itemName(it, lang)}${unit}</div>
+          ${it.amount_entered ? `<div class="k-note">${esc(settings.currency || 'Rs')} ${num(it.amount_entered)} worth</div>` : ''}
           ${it.notes ? `<div class="k-note">» ${esc(it.notes)}</div>` : ''}</div></div>`;
       }
       if (done > 0) {

@@ -86,6 +86,7 @@ export interface OrderItem {
   quantity: number | string;
   done_quantity?: number | string;
   line_total: number | string;
+  amount_entered?: number | string | null; // set when sold by amount (e.g. Rs 200 worth)
   notes?: string | null;
 }
 
@@ -138,7 +139,7 @@ export interface OrderPayload {
   customer_address?: string | null;
   notes?: string | null;
   discount_amount?: number;
-  items: Array<{ menu_item_id: number; quantity: number; notes?: string | null }>;
+  items: Array<{ menu_item_id: number; quantity: number; amount?: number | null; notes?: string | null }>;
   payment?: PaymentPayload | null;
 }
 

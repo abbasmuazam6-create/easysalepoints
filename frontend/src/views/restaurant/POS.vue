@@ -143,14 +143,33 @@
               <input
                 v-model.number="line.quantity"
                 type="number"
-                :step="line.allowDecimal ? 0.25 : 1"
+                :step="line.allowDecimal || line.amount !== null ? 0.001 : 1"
                 min="0"
-                class="w-14 text-center text-sm border border-gray-200 rounded-md py-1"
+                title="Quantity"
+                class="w-16 text-center text-sm border border-gray-200 rounded-md py-1"
+                @input="line.amount = null"
                 @change="normalizeQty(idx)"
               />
               <button class="w-7 h-7 rounded-md bg-gray-100 hover:bg-gray-200 text-sm" @click="changeQty(idx, 1)">+</button>
             </div>
-            <div class="w-20 text-right text-sm font-semibold">{{ fmt(line.price * (Number(line.quantity) || 0)) }}</div>
+            <!-- Amount: type Rs 200 and the quantity is worked out (and the other way round) -->
+            <div class="relative w-24">
+              <span class="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">{{ currency }}</span>
+              <input
+                :value="lineAmount(line)"
+                type="number"
+                min="0"
+                step="1"
+                title="Amount: type an amount to sell by price (e.g. Rs 200 worth)"
+                class="w-full pl-6 pr-1 text-right text-sm font-semibold border rounded-md py-1"
+                :class="line.amount !== null ? 'border-amber-400 bg-amber-50' : 'border-gray-200'"
+                @input="setAmount(idx, ($event.target as HTMLInputElement).value)"
+                @change="tidyAmount(idx)"
+              />
+            </div>
+          </div>
+          <div v-if="line.amount !== null" class="mt-1 text-[11px] text-amber-700">
+            <i class="fa-solid fa-scale-balanced"></i> Sold by amount: {{ fmt(line.amount) }} = {{ qtyTxt(line.quantity) }} {{ line.unit }}
           </div>
           <div class="mt-1 flex items-center gap-2">
             <input v-model="line.notes" placeholder="Note for kitchen (e.g. less spicy)" class="flex-1 text-xs px-2 py-1 rounded border border-gray-100 bg-gray-50" />
@@ -371,7 +390,31 @@ interface CartLine {
   unit: string;
   allowDecimal: boolean;
   quantity: number;
+  amount: number | null; // set when sold by amount (e.g. Rs 200 worth); null = qty x price
   notes: string;
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const currency = computed(() => settings.value?.currency || 'Rs');
+/** Line total: the typed amount, or quantity x price. */
+function lineAmount(l: CartLine): number {
+  return l.amount !== null ? l.amount : Math.round(l.price * (Number(l.quantity) || 0) * 100) / 100;
+}
+/** Amount typed -> quantity = amount / price. Empty box -> back to normal quantity pricing. */
+function setAmount(idx: number, raw: string) {
+  const line = cart.value[idx];
+  const amt = Number(raw);
+  if (!raw || !(amt > 0) || !(line.price > 0)) {
+    line.amount = null;
+    return;
+  }
+  line.amount = Math.round(amt * 100) / 100;
+  line.quantity = Math.max(0.001, round3(line.amount / line.price));
+}
+function tidyAmount(idx: number) {
+  const line = cart.value[idx];
+  // an amount that equals qty x price exactly is just a normal quantity line
+  if (line.amount !== null && Math.abs(line.price * line.quantity - line.amount) < 0.005 && (line.allowDecimal || Number.isInteger(line.quantity))) line.amount = null;
 }
 
 const { showToast } = useToastStore();
@@ -450,7 +493,7 @@ const visibleItems = computed(() => {
 
 // Client-side ESTIMATE only, for display. The server recomputes the real totals.
 const est = computed(() => {
-  const subtotal = cart.value.reduce((sum, l) => sum + l.price * (Number(l.quantity) || 0), 0);
+  const subtotal = cart.value.reduce((sum, l) => sum + lineAmount(l), 0);
   const disc = Math.min(Number(discount.value) || 0, subtotal);
   const after = subtotal - disc;
   const service = orderType.value === 'dine_in' ? round2(after * (Number(settings.value?.service_charge_percent) || 0) / 100) : 0;
@@ -532,7 +575,7 @@ function addToCart(it: MenuItem) {
     showToast(`${it.name} is sold out`, 'warning');
     return;
   }
-  const existing = cart.value.find((l) => l.menuItemId === it.id && !l.notes);
+  const existing = cart.value.find((l) => l.menuItemId === it.id && !l.notes && l.amount === null);
   if (existing) {
     existing.quantity = Number(existing.quantity) + 1;
   } else {
@@ -544,6 +587,7 @@ function addToCart(it: MenuItem) {
       unit: it.unit,
       allowDecimal: !!it.allow_decimal_qty,
       quantity: 1,
+      amount: null,
       notes: '',
     });
   }
@@ -551,7 +595,9 @@ function addToCart(it: MenuItem) {
 
 function changeQty(idx: number, delta: number) {
   const line = cart.value[idx];
+  line.amount = null; // +/- goes back to quantity pricing
   const step = line.allowDecimal ? 0.25 : 1;
+  if (!line.allowDecimal && !Number.isInteger(Number(line.quantity))) line.quantity = delta > 0 ? Math.floor(Number(line.quantity)) : Math.ceil(Number(line.quantity));
   const next = round2((Number(line.quantity) || 0) + delta * step);
   if (next <= 0) cart.value.splice(idx, 1);
   else line.quantity = next;
@@ -560,7 +606,7 @@ function changeQty(idx: number, delta: number) {
 function normalizeQty(idx: number) {
   const line = cart.value[idx];
   let q = Number(line.quantity) || 0;
-  if (!line.allowDecimal) q = Math.round(q);
+  if (!line.allowDecimal && line.amount === null) q = Math.round(q);
   if (q <= 0) cart.value.splice(idx, 1);
   else line.quantity = Math.round(q * 1000) / 1000;
 }
@@ -606,6 +652,7 @@ function loadOrderIntoCart(o: RestaurantOrder) {
       unit: it.unit || menu?.unit || 'plate',
       allowDecimal: !!menu?.allow_decimal_qty,
       quantity: Number(it.quantity),
+      amount: it.amount_entered != null ? Number(it.amount_entered) : null,
       notes: it.notes || '',
     };
   });
@@ -621,7 +668,7 @@ function buildPayload(): OrderPayload {
     discount_amount: Number(discount.value) || 0,
     items: cart.value
       .filter((l) => Number(l.quantity) > 0)
-      .map((l) => ({ menu_item_id: l.menuItemId, quantity: Number(l.quantity), notes: l.notes || null })),
+      .map((l) => ({ menu_item_id: l.menuItemId, quantity: Number(l.quantity), amount: l.amount, notes: l.notes || null })),
   };
 }
 

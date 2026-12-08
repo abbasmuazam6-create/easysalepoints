@@ -233,6 +233,33 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertNotNull(DB::table('sales')->where('id', $saleId)->value('deleted_at'));
     }
 
+    public function test_item_can_be_sold_by_amount(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $kabab = $this->makeMenuItem($shopId, 650, 300); // whole-number item, Rs 650 each
+        $naan = $this->makeMenuItem($shopId, 40, 10);
+
+        // "Give me Rs 200 of chapli kabab" + 2 naan the normal way
+        $res = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway',
+            'items' => [
+                ['menu_item_id' => $kabab, 'quantity' => 0.308, 'amount' => 200],
+                ['menu_item_id' => $naan, 'quantity' => 2],
+            ],
+        ])->assertStatus(201);
+
+        $line = collect($res->json('data.items'))->firstWhere('menu_item_id', $kabab);
+        $this->assertEquals(200, (float) $line['line_total']);        // exactly the amount asked for
+        $this->assertEquals(0.308, (float) $line['quantity']);         // 200 / 650
+        $this->assertEquals(280, (float) $res->json('data.subtotal')); // 200 + 2 x 40
+
+        // whole-number rule still applies to normal quantity lines
+        $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $kabab, 'quantity' => 0.5]],
+        ])->assertStatus(422);
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

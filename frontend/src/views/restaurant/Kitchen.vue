@@ -40,6 +40,7 @@
               <span class="font-semibold">{{ it.name }}</span>
               <span v-if="(o.kitchen_round || 1) > 1" class="ml-1 text-[10px] font-bold text-white bg-orange-500 rounded px-1">NEW</span>
               <span v-if="it.name_ur" class="text-gray-500 text-sm ml-1" dir="rtl">{{ it.name_ur }}</span>
+              <span v-if="it.amount_entered" class="ml-1 px-1.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">{{ settingsCurrency }} {{ Number(it.amount_entered).toLocaleString() }} worth</span>
               <div v-if="it.notes" class="text-sm text-red-600 italic ml-6">* {{ it.notes }}</div>
             </div>
             <div v-if="doneQty(it) > 0" class="text-sm text-gray-400 line-through px-1">
@@ -79,6 +80,7 @@ let clock: number | undefined;
 
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
 const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
+const settingsCurrency = 'Rs';
 const doneQty = (it: any) => Math.min(Number(it.done_quantity || 0), Number(it.quantity));
 const newQty = (it: any) => Math.round((Number(it.quantity) - doneQty(it)) * 1000) / 1000;
 const ageMinutes = (o: RestaurantOrder) => Math.max(0, Math.floor((now.value - new Date(o.created_at).getTime()) / 60000));

@@ -16,6 +16,7 @@ class OrderItem extends Model
         'quantity' => 'decimal:3',
         'done_quantity' => 'decimal:3',
         'line_total' => 'decimal:2',
+        'amount_entered' => 'decimal:2',
     ];
 
     public function order()
