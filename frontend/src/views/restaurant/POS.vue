@@ -147,6 +147,7 @@
                 min="0"
                 title="Quantity"
                 class="w-16 text-center text-sm border border-gray-200 rounded-md py-1"
+                @focus="startQtyEdit(line, $event)"
                 @input="line.amount = null"
                 @change="normalizeQty(idx)"
               />
@@ -156,15 +157,16 @@
             <div class="relative w-24">
               <span class="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">{{ currency }}</span>
               <input
-                :value="lineAmount(line)"
+                :value="line.amountText ?? lineAmount(line)"
                 type="number"
                 min="0"
                 step="1"
                 title="Amount: type an amount to sell by price (e.g. Rs 200 worth)"
                 class="w-full pl-6 pr-1 text-right text-sm font-semibold border rounded-md py-1"
                 :class="line.amount !== null ? 'border-amber-400 bg-amber-50' : 'border-gray-200'"
+                @focus="startAmountEdit(line, $event)"
                 @input="setAmount(idx, ($event.target as HTMLInputElement).value)"
-                @change="tidyAmount(idx)"
+                @blur="endAmountEdit(idx)"
               />
             </div>
           </div>
@@ -173,7 +175,7 @@
           </div>
           <div class="mt-1 flex items-center gap-2">
             <input v-model="line.notes" placeholder="Note for kitchen (e.g. less spicy)" class="flex-1 text-xs px-2 py-1 rounded border border-gray-100 bg-gray-50" />
-            <button class="text-xs text-gray-400 hover:text-red-600" @click="cart.splice(idx, 1)"><i class="fa-solid fa-trash"></i></button>
+            <button class="text-xs text-gray-400 hover:text-red-600" title="Remove item" @click="cart.splice(idx, 1)"><i class="fa-solid fa-trash"></i></button>
           </div>
         </div>
       </div>
@@ -391,6 +393,8 @@ interface CartLine {
   allowDecimal: boolean;
   quantity: number;
   amount: number | null; // set when sold by amount (e.g. Rs 200 worth); null = qty x price
+  amountText?: string | null; // what the cashier is typing in the amount box (may be empty while typing)
+  prevQty?: number; // quantity before editing, restored if the box is left empty / 0
   notes: string;
 }
 
@@ -400,20 +404,33 @@ const currency = computed(() => settings.value?.currency || 'Rs');
 function lineAmount(l: CartLine): number {
   return l.amount !== null ? l.amount : Math.round(l.price * (Number(l.quantity) || 0) * 100) / 100;
 }
-/** Amount typed -> quantity = amount / price. Empty box -> back to normal quantity pricing. */
+/** Clicking a box selects its number, so typing replaces it. */
+function selectAll(e: Event) {
+  const el = e.target as HTMLInputElement;
+  setTimeout(() => el.select(), 0);
+}
+function startQtyEdit(line: CartLine, e: Event) {
+  line.prevQty = Number(line.quantity) || 1;
+  selectAll(e);
+}
+function startAmountEdit(line: CartLine, e: Event) {
+  line.amountText = String(lineAmount(line));
+  selectAll(e);
+}
+/** Amount typed -> quantity = amount / price. While the box is empty nothing changes (the cashier is typing). */
 function setAmount(idx: number, raw: string) {
   const line = cart.value[idx];
+  line.amountText = raw;
   const amt = Number(raw);
-  if (!raw || !(amt > 0) || !(line.price > 0)) {
-    line.amount = null;
-    return;
-  }
+  if (!raw || !(amt > 0) || !(line.price > 0)) return;
   line.amount = Math.round(amt * 100) / 100;
   line.quantity = Math.max(0.001, round3(line.amount / line.price));
 }
-function tidyAmount(idx: number) {
+/** Leaving the amount box: empty/0 keeps the previous amount; an amount equal to qty x price is a normal line. */
+function endAmountEdit(idx: number) {
   const line = cart.value[idx];
-  // an amount that equals qty x price exactly is just a normal quantity line
+  if (!line) return;
+  line.amountText = null;
   if (line.amount !== null && Math.abs(line.price * line.quantity - line.amount) < 0.005 && (line.allowDecimal || Number.isInteger(line.quantity))) line.amount = null;
 }
 
@@ -599,16 +616,15 @@ function changeQty(idx: number, delta: number) {
   const step = line.allowDecimal ? 0.25 : 1;
   if (!line.allowDecimal && !Number.isInteger(Number(line.quantity))) line.quantity = delta > 0 ? Math.floor(Number(line.quantity)) : Math.ceil(Number(line.quantity));
   const next = round2((Number(line.quantity) || 0) + delta * step);
-  if (next <= 0) cart.value.splice(idx, 1);
-  else line.quantity = next;
+  line.quantity = next <= 0 ? step : next; // minus stops at the minimum; use the bin button to remove
 }
 
 function normalizeQty(idx: number) {
   const line = cart.value[idx];
   let q = Number(line.quantity) || 0;
   if (!line.allowDecimal && line.amount === null) q = Math.round(q);
-  if (q <= 0) cart.value.splice(idx, 1);
-  else line.quantity = Math.round(q * 1000) / 1000;
+  // empty or 0 does not remove the item: the previous quantity comes back (remove with the bin button)
+  line.quantity = q > 0 ? Math.round(q * 1000) / 1000 : line.prevQty || 1;
 }
 
 async function toggleSoldOut(it: MenuItem) {
