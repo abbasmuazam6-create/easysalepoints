@@ -63,6 +63,7 @@ class RestaurantSettings
             'receipt_language' => 'en',      // en, ur, both
             'receipt_style' => 'bold',       // bold (black headings) or light (outlines, less ink)
             'receipt_fit' => 'exact',        // exact: page length = bill; printer: driver's roll size decides
+            'receipt_print_width_mm' => 0,   // 0 = automatic; smaller (e.g. 68) when the printer cuts the sides
             'receipt_header' => '',
             'receipt_footer' => 'Thank you! Please come again.',
             'show_logo_on_receipt' => true,
@@ -124,6 +125,10 @@ class RestaurantSettings
         if (isset($out['token_digits'])) $out['token_digits'] = (int) $clamp((int) $out['token_digits'], 1, 6);
         if (isset($out['delivery_fee'])) $out['delivery_fee'] = max(0, (float) $out['delivery_fee']);
         if (isset($out['paper_width_mm'])) $out['paper_width_mm'] = in_array((int) $out['paper_width_mm'], [58, 80], true) ? (int) $out['paper_width_mm'] : 80;
+        if (isset($out['receipt_print_width_mm'])) {
+            $w = (int) $out['receipt_print_width_mm'];
+            $out['receipt_print_width_mm'] = ($w >= 40 && $w <= 80) ? $w : 0;
+        }
         if (isset($out['receipt_fit']) && !in_array($out['receipt_fit'], ['exact', 'printer'], true)) {
             $out['receipt_fit'] = 'exact';
         }

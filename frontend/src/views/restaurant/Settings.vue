@@ -106,6 +106,13 @@
               </select>
             </div>
             <div class="mp-field">
+              <label class="mp-label">Print width</label>
+              <select v-model.number="form.receipt_print_width_mm" class="mp-select">
+                <option :value="0">Automatic</option>
+                <option v-for="w in printWidths" :key="w" :value="w">{{ w }} mm{{ w === 72 ? ' (80 mm paper)' : w === 48 ? ' (58 mm paper)' : '' }}</option>
+              </select>
+            </div>
+            <div class="mp-field">
               <label class="mp-label">Bill language</label>
               <select v-model="form.receipt_language" class="mp-select"><option value="en">English</option><option value="ur">Urdu</option><option value="both">English + Urdu</option></select>
             </div>
@@ -118,6 +125,7 @@
           <p class="mp-muted" style="margin-top: 8px; font-size: 12px">
             <b>Blank paper after the bill, or bill printed too small?</b> Choose <b>“Let the printer decide”</b>, then in the print window set
             <b>Paper size</b> to the printer's roll size (e.g. <b>80 x 3276 mm</b>), <b>Margins: None</b>, <b>Scale: Default</b>.
+            <b>Sides of the bill cut off?</b> Choose a smaller <b>Print width</b> (try 70, then 68 mm).
           </p>
         </div>
         <div class="mp-card mp-card-pad">
@@ -244,6 +252,8 @@ async function save() {
 }
 
 const previewKind = ref<'bill' | 'kot'>('bill');
+// Narrower print width when the printer cuts the sides of the bill
+const printWidths = [72, 70, 68, 66, 64, 60, 56, 52, 48, 46];
 const designs = [
   { key: 'bold' as const, name: 'Bold', desc: 'Black heading bands and total bar. Very clear, uses more ink/paper heat.' },
   { key: 'light' as const, name: 'Light', desc: 'Same layout with outlines instead of black blocks. Uses less ink, printer head lasts longer.' },

@@ -280,7 +280,7 @@ export function ticketDocument(body: string, width: number, title: string, style
  * fit = 'printer': no page size; bill drawn at the printer's print width (72 mm on 80 mm paper,
  *                  48 mm on 58 mm) and the driver's roll paper size (e.g. 80 x 3276 mm) ends the bill.
  */
-function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact'): void {
+function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact', printWidth: number = 0): void {
   const iframe = document.createElement('iframe');
   // Off-screen but with real width, so the bill can be measured before printing
   iframe.style.position = 'fixed';
@@ -299,11 +299,14 @@ function printHtml(body: string, width: number, title: string, style: string = '
 
   const go = () => {
     try {
-      if (fit === 'printer') {
+      // Print width: the setting if given (e.g. 68 mm when the sides are cut), else the printer's usual print area
+      const pw = printWidth > 0 ? printWidth : fit === 'printer' ? (width === 58 ? 48 : 72) : 0;
+      if (pw > 0) {
         const st = doc.createElement('style');
-        st.textContent = `.ticket { width: ${width === 58 ? '48mm' : '72mm'} !important; padding-left: 0 !important; padding-right: 0 !important; }`;
+        st.textContent = `.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }`;
         doc.head.appendChild(st);
-      } else {
+      }
+      if (fit !== 'printer') {
         fitPaperToBill(doc, width);
       }
       iframe.contentWindow?.focus();
@@ -337,13 +340,13 @@ export function printReceipt(
   const body = Array.from({ length: n }, (_, i) =>
     receiptHtml(order, settings, shop, { duplicate, copyNo: i + 1, copies: n, logoUrl })
   ).join('');
-  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
+  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
 export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
   const body = Array.from({ length: n }, () => kotHtml(order, settings, { duplicate })).join('');
-  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
+  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
 /** KOT + bill in ONE print job (one dialog), e.g. when an order is paid at the counter. */
@@ -363,7 +366,7 @@ export function printKotAndReceipt(
       receiptHtml(order, settings, shop, { duplicate: false, copyNo: i + 1, copies: r, logoUrl })
     ),
   ];
-  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style, settings.receipt_fit);
+  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
 /** A realistic sample order for previews and test prints. */
@@ -403,5 +406,7 @@ export function previewDocument(
   const body = kind === 'kot'
     ? kotHtml(order, settings, { duplicate: false })
     : receiptHtml(order, settings, shop, { duplicate: false, copyNo: 1, copies: 1, logoUrl });
-  return ticketDocument(body, settings.paper_width_mm || 80, 'Preview', style);
+  const pw = Number(settings.receipt_print_width_mm) || (settings.receipt_fit === 'printer' ? ((settings.paper_width_mm || 80) === 58 ? 48 : 72) : 0);
+  const extra = pw > 0 ? `<style>.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }</style>` : '';
+  return ticketDocument(body, settings.paper_width_mm || 80, 'Preview', style).replace('</head>', `${extra}</head>`);
 }
