@@ -296,36 +296,57 @@
 
     <!-- ======================= PAY MODAL ======================= -->
     <div v-if="showPay" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="showPay = false">
-      <div class="bg-white rounded-2xl w-full max-w-3xl max-h-[95vh] overflow-y-auto p-5 space-y-4 shadow-xl">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <h3 class="text-lg font-bold text-gray-900">Receive payment</h3>
-            <div class="text-xs text-gray-500">{{ cart.filter((l) => Number(l.quantity) > 0).length }} item(s) · final total is confirmed by the server</div>
-          </div>
-          <div class="ml-auto text-right">
-            <div class="text-xs text-gray-500">Amount due</div>
-            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(est.total) }}</div>
-          </div>
+      <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[95vh] overflow-y-auto shadow-xl">
+        <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+          <h3 class="text-lg font-bold text-gray-900">Receive payment<span v-if="editingOrder" class="text-gray-500 font-medium"> · Token #{{ editingOrder.token_label }}</span></h3>
           <button class="text-gray-400 hover:text-gray-700 px-2" title="Close" @click="showPay = false"><i class="fa-solid fa-xmark text-lg"></i></button>
         </div>
-        <PaymentPanel
-          ref="payPanel"
-          :key="payKey"
-          :total="est.total"
-          :methods="paymentMethods"
-          :allow-credit="!!settings?.allow_credit"
-          :fmt="fmt"
-          :customer-phone="customerPhone"
-          :customer-name="customerName"
-          @submit="confirmPay"
-        />
-        <button
-          class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-40"
-          :disabled="saving"
-          @click="confirmPay"
-        >
-          <i class="fa-solid fa-check mr-1"></i>Confirm & Print
-        </button>
+        <div class="grid md:grid-cols-5 gap-5 p-5">
+          <!-- Order summary -->
+          <div class="md:col-span-2 space-y-3">
+            <div class="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3">
+              <div class="text-xs text-gray-500">Amount due</div>
+              <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(est.total) }}</div>
+              <div class="text-[11px] text-gray-400">Final total is confirmed by the server</div>
+            </div>
+            <div class="rounded-xl border border-gray-200 text-sm">
+              <div class="max-h-56 overflow-y-auto divide-y divide-gray-100">
+                <div v-for="l in cart.filter((x) => Number(x.quantity) > 0)" :key="l.key" class="px-3 py-1.5 flex justify-between gap-2">
+                  <span class="min-w-0 truncate">{{ qtyTxt(l.quantity) }} × {{ l.name }}</span><span class="text-gray-700">{{ fmt(lineAmount(l)) }}</span>
+                </div>
+              </div>
+              <div class="border-t border-gray-200 px-3 py-2 space-y-0.5 text-xs text-gray-600">
+                <div class="flex justify-between"><span>Subtotal</span><span>{{ fmt(est.subtotal) }}</span></div>
+                <div v-if="est.discount" class="flex justify-between"><span>Discount</span><span>−{{ fmt(est.discount) }}</span></div>
+                <div v-if="est.service" class="flex justify-between"><span>Service</span><span>{{ fmt(est.service) }}</span></div>
+                <div v-if="est.tax" class="flex justify-between"><span>Tax</span><span>{{ fmt(est.tax) }}</span></div>
+                <div v-if="est.delivery" class="flex justify-between"><span>Delivery</span><span>{{ fmt(est.delivery) }}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Payment -->
+          <div class="md:col-span-3 flex flex-col gap-4">
+            <PaymentPanel
+              ref="payPanel"
+              :key="payKey"
+              :total="est.total"
+              :methods="paymentMethods"
+              :allow-credit="!!settings?.allow_credit"
+              :fmt="fmt"
+              :customer-phone="customerPhone"
+              :customer-name="customerName"
+              @submit="confirmPay"
+            />
+            <button
+              class="mt-auto w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-40"
+              :disabled="saving"
+              @click="confirmPay"
+            >
+              <i class="fa-solid fa-check mr-1"></i>Confirm {{ fmt(est.total) }} &amp; print
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

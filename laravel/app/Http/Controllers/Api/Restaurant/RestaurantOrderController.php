@@ -289,6 +289,106 @@ class RestaurantOrderController extends RestaurantBaseController
         return $this->ok($order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']), 'Payment received');
     }
 
+    /**
+     * Pay several open orders with ONE payment (e.g. one table, several tokens).
+     * The payment (one method or split, with udhaar) is shared out over the orders in token order,
+     * so every order is saved as paid with its own payment lines; change comes from the last cash share.
+     */
+    public function payMany(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $settings = RestaurantSettings::get($shop->id);
+        $v = Validator::make($request->all(), array_merge($this->paymentRules($settings, false), [
+            'ids' => 'required|array|min:1|max:30',
+            'ids.*' => 'integer',
+        ]));
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+        $data = $v->validated();
+        $payment = $data['payment'];
+        $userId = $request->user()->id;
+
+        try {
+            $orders = DB::transaction(function () use ($shop, $data, $payment, $settings, $userId) {
+                $orders = Order::where('shop_id', $shop->id)->whereIn('id', array_unique($data['ids']))
+                    ->orderBy('id')->lockForUpdate()->get();
+                if ($orders->count() !== count(array_unique($data['ids']))) {
+                    throw new \RuntimeException('Some selected orders were not found.');
+                }
+                foreach ($orders as $o) {
+                    if ($o->status !== 'open') {
+                        throw new \RuntimeException('Token #' . $o->token_label . ' is already ' . $o->status . '. Unselect it and try again.');
+                    }
+                }
+                $grand = round((float) $orders->sum('total'), 2);
+
+                // the whole payment as parts (one method = one part for the whole amount)
+                $pool = !empty($payment['parts'])
+                    ? array_values(array_filter(array_map(fn ($p) => [
+                        'method' => $p['method'], 'amount' => round((float) $p['amount'], 2), 'reference' => $p['reference'] ?? null,
+                    ], $payment['parts']), fn ($p) => $p['amount'] > 0))
+                    : [['method' => $payment['method'], 'amount' => $grand, 'reference' => $payment['reference'] ?? null]];
+                $sum = round(array_sum(array_column($pool, 'amount')), 2);
+                if (abs($sum - $grand) > 1.0) {
+                    $left = round($grand - $sum, 2);
+                    throw new \RuntimeException($left > 0
+                        ? 'Payments are ' . number_format($left, 2) . ' short of the total of the selected bills.'
+                        : 'Payments are ' . number_format(-$left, 2) . ' more than the total of the selected bills.');
+                }
+
+                // share out: each order takes what it needs from the parts, in order
+                $shares = [];
+                $i = 0;
+                foreach ($orders as $n => $o) {
+                    $need = round((float) $o->total, 2);
+                    $mine = [];
+                    $last = $n === $orders->count() - 1;
+                    while ($i < count($pool) && ($need > 0.009 || $last)) {
+                        $take = $last ? $pool[$i]['amount'] : min($pool[$i]['amount'], $need);
+                        if ($take > 0.009) {
+                            $mine[] = ['method' => $pool[$i]['method'], 'amount' => round($take, 2), 'reference' => $pool[$i]['reference']];
+                        }
+                        $pool[$i]['amount'] = round($pool[$i]['amount'] - $take, 2);
+                        $need = round($need - $take, 2);
+                        if ($pool[$i]['amount'] <= 0.009) $i++;
+                        else if (!$last) break;
+                    }
+                    $shares[] = $mine;
+                }
+
+                // cash handed over: each cash share is exact, the last one with cash also gets the change
+                $cashTotal = 0.0;
+                foreach ($shares as $mine) foreach ($mine as $p) if ($p['method'] === 'cash') $cashTotal += $p['amount'];
+                $received = isset($payment['amount_received']) && $payment['amount_received'] !== null ? (float) $payment['amount_received'] : null;
+                if ($received !== null && $cashTotal > 0 && $received + 1.0 < $cashTotal) {
+                    throw new \RuntimeException('Cash received is less than the cash part of the bills.');
+                }
+                $extra = $received !== null ? max(0, round($received - $cashTotal, 2)) : 0.0;
+                $lastCash = null;
+                foreach ($shares as $k => $mine) foreach ($mine as $p) if ($p['method'] === 'cash') $lastCash = $k;
+
+                foreach ($orders as $k => $o) {
+                    $mine = $shares[$k];
+                    $cash = array_sum(array_map(fn ($p) => $p['method'] === 'cash' ? $p['amount'] : 0, $mine));
+                    $this->applyPayment($o, $settings, [
+                        'parts' => $mine,
+                        'amount_received' => $cash > 0 ? round($cash + ($k === $lastCash ? $extra : 0), 2) : null,
+                        'customer_id' => $payment['customer_id'] ?? null,
+                        'customer_phone' => $payment['customer_phone'] ?? null,
+                        'customer_name' => $payment['customer_name'] ?? null,
+                    ], $userId);
+                }
+                return $orders;
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+
+        $fresh = Order::whereIn('id', $orders->pluck('id'))->with(['items', 'payments', 'user:id,name', 'paidByUser:id,name'])->orderBy('id')->get();
+        return $this->ok($fresh, $fresh->count() . ' bills paid');
+    }
+
     // ============================================================
     // REVERT PAYMENT - a bill paid by mistake goes back to "open" (unpaid)
     // Same permission as cancelling, needs a reason, always audited.
@@ -940,10 +1040,19 @@ class RestaurantOrderController extends RestaurantBaseController
         if (!$sale) {
             return;
         }
-        $hasPayments = (float) $sale->paid > 0
-            || Payment::where('payable_type', Sale::class)->where('payable_id', $sale->id)->exists();
-        if ($hasPayments) {
-            throw new \RuntimeException('The customer already paid part of this udhaar bill in Customer Receipts. Reverse that payment first.');
+        // Money already collected against this udhaar entry (Customer Receipts / Orders > Receive udhaar).
+        // Only this shop's receipts made after the entry count: old rows with a reused sale id do not.
+        $receipts = Payment::where('shop_id', $order->shop_id)
+            ->where('payable_id', $sale->id)
+            ->where(fn ($w) => $w->where('payable_type', Sale::class)->orWhere('payable_type', 'sale')->orWhere('payable_type', 'like', '%Sale'))
+            ->when($sale->created_at, fn ($w) => $w->where('created_at', '>=', $sale->created_at->copy()->subMinute()))
+            ->orderBy('created_at')
+            ->get(['amount', 'created_at']);
+        $received = round(max((float) $sale->paid, (float) $receipts->sum('amount')), 2);
+        if ($received > 0.009) {
+            $when = $receipts->first()?->created_at?->format('d M Y');
+            throw new \RuntimeException('Rs ' . number_format($received) . ' of this udhaar (' . $sale->invoice_number . ') was already received'
+                . ($when ? ' on ' . $when : '') . ' in Customer Receipts. Reverse that receipt first, then revert this bill.');
         }
 
         if ($sale->customer_id) {

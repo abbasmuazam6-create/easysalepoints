@@ -396,6 +396,38 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(0, (float) DB::table('customers')->where('id', $customer->id)->value('balance'));
     }
 
+    public function test_several_bills_paid_in_one_go_with_split_and_udhaar(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $item = $this->makeMenuItem($shopId, 500);
+        $a = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $item, 'quantity' => 2]]])->json('data.id'); // 1000
+        $b = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $item, 'quantity' => 3]]])->json('data.id'); // 1500
+
+        // short of the 2500 total
+        $this->postJson('/api/restaurant/orders/pay-many', ['ids' => [$a, $b], 'payment' => ['parts' => [['method' => 'cash', 'amount' => 2000]]]])->assertStatus(422);
+
+        // cash 1800 (hands 2000) + 700 udhaar
+        $r = $this->postJson('/api/restaurant/orders/pay-many', ['ids' => [$a, $b], 'payment' => [
+            'parts' => [['method' => 'cash', 'amount' => 1800], ['method' => 'credit', 'amount' => 700]],
+            'amount_received' => 2000, 'customer_phone' => '0333-1112223', 'customer_name' => 'Table 5',
+        ]])->assertOk();
+        $byId = collect($r->json('data'))->keyBy('id');
+        $this->assertEquals('paid', $byId[$a]['status']);
+        $this->assertEquals('cash', $byId[$a]['payment_method']); // first bill fully from cash
+        $this->assertEquals('split', $byId[$b]['payment_method']); // 800 cash + 700 udhaar
+        $this->assertEquals(800, (float) $byId[$b]['paid_amount']);
+        $this->assertEquals(200, (float) $byId[$b]['change_amount']);
+        $this->assertEquals(700, (float) DB::table('customers')->where('shop_id', $shopId)->where('name', 'Table 5')->value('balance'));
+
+        // already paid now
+        $this->postJson('/api/restaurant/orders/pay-many', ['ids' => [$a], 'payment' => ['method' => 'cash']])->assertStatus(422);
+
+        // the split udhaar bill can be reverted
+        $this->postJson("/api/restaurant/orders/{$b}/revert-payment", ['reason' => 'Test revert'])->assertOk();
+        $this->assertEquals(0, (float) DB::table('customers')->where('shop_id', $shopId)->where('name', 'Table 5')->value('balance'));
+    }
+
     public function test_kitchen_station_gets_own_token_and_items(): void
     {
         $shopId = $this->makeShop('restaurant');

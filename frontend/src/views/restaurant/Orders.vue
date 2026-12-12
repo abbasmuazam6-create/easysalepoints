@@ -112,30 +112,57 @@
       </template>
     </AppModal>
 
-    <!-- Pay -->
-    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="xl" @update:model-value="payOrder = null">
-      <template v-if="payOrder">
-        <div class="flex items-end justify-between gap-3 mb-3 pb-3 border-b border-gray-100">
-          <div class="text-xs text-gray-500">{{ payOrder.items?.length || 0 }} item(s){{ payOrder.table_label ? ' · ' + payOrder.table_label : '' }}{{ payOrder.customer_name ? ' · ' + payOrder.customer_name : '' }}</div>
-          <div class="text-right">
-            <div class="text-xs text-gray-500">Amount due</div>
-            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(payOrder.total) }}</div>
+    <!-- Pay: one or several selected unpaid bills, with one payment -->
+    <AppModal :model-value="payOrders.length > 0" :title="payOrders.length > 1 ? `Receive payment · ${payOrders.length} bills` : payOrders.length ? `Receive payment · Token #${payOrders[0].token_label}` : ''" size="xl" @update:model-value="payOrders = []">
+      <div v-if="payOrders.length" class="grid md:grid-cols-5 gap-5">
+        <!-- Bills -->
+        <div class="md:col-span-2 space-y-3">
+          <div class="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3">
+            <div class="text-xs text-gray-500">Amount due{{ payOrders.length > 1 ? ` · ${payOrders.length} bills` : '' }}</div>
+            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(payTotal) }}</div>
           </div>
+          <div class="max-h-72 overflow-y-auto divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm">
+            <template v-if="payOrders.length === 1">
+              <div class="px-3 py-2 text-xs text-gray-500">{{ orderTypeLabel(payOrders[0].order_type) }}{{ payOrders[0].table_label ? ' · ' + payOrders[0].table_label : '' }}{{ payOrders[0].customer_name ? ' · ' + payOrders[0].customer_name : '' }}</div>
+              <div v-for="it in payOrders[0].items" :key="it.id" class="px-3 py-1.5 flex justify-between gap-2">
+                <span class="min-w-0 truncate">{{ qty(it.quantity) }} × {{ it.name }}</span><span class="text-gray-700">{{ fmt(it.line_total) }}</span>
+              </div>
+            </template>
+            <template v-else>
+              <div v-for="o in payOrders" :key="o.id" class="px-3 py-2 flex justify-between gap-2 items-center">
+                <span class="min-w-0">
+                  <b>#{{ o.token_label }}</b>
+                  <span class="text-xs text-gray-500 ml-1">{{ o.table_label || orderTypeLabel(o.order_type) }} · {{ o.items?.length || 0 }} item(s)</span>
+                </span>
+                <span class="flex items-center gap-2">
+                  <span class="font-semibold">{{ fmt(o.total) }}</span>
+                  <button type="button" class="text-gray-400 hover:text-red-600" title="Leave this bill out" @click="dropPayOrder(o.id)"><i class="fa-solid fa-xmark"></i></button>
+                </span>
+              </div>
+            </template>
+          </div>
+          <p v-if="payOrders.length > 1" class="text-xs text-gray-500">Each bill is saved as paid with its share of this payment, in token order. One bill is printed per token.</p>
         </div>
-        <PaymentPanel
-          ref="payPanel"
-          :key="payOrder.id"
-          :total="Number(payOrder.total)"
-          :methods="methods"
-          :allow-credit="!!settings?.allow_credit"
-          :fmt="fmt"
-          :customer-phone="payOrder.customer_phone"
-          :customer-name="payOrder.customer_name"
-          @submit="confirmPay"
-        />
-      </template>
+
+        <!-- Payment -->
+        <div class="md:col-span-3">
+          <PaymentPanel
+            ref="payPanel"
+            :key="payKey"
+            :total="payTotal"
+            :methods="methods"
+            :allow-credit="!!settings?.allow_credit"
+            :fmt="fmt"
+            :customer-phone="payOrders[0].customer_phone"
+            :customer-name="payOrders[0].customer_name"
+            @submit="confirmPay"
+          />
+        </div>
+      </div>
       <template #footer>
-        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay"><i class="fa-solid fa-check"></i> Confirm &amp; print bill</button>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay">
+          <i class="fa-solid fa-check"></i> Confirm {{ fmt(payTotal) }} &amp; print {{ payOrders.length > 1 ? payOrders.length + ' bills' : 'bill' }}
+        </button>
       </template>
     </AppModal>
 
@@ -253,7 +280,13 @@ const orders = ref<RestaurantOrder[]>([]);
 const loading = ref(false);
 const busy = ref(false);
 const viewing = ref<RestaurantOrder | null>(null);
-const payOrder = ref<RestaurantOrder | null>(null);
+const payOrders = ref<RestaurantOrder[]>([]);
+const payKey = ref(0);
+const payTotal = computed(() => Math.round(payOrders.value.reduce((t, o) => t + Number(o.total || 0), 0) * 100) / 100);
+function dropPayOrder(id: number) {
+  payOrders.value = payOrders.value.filter((o) => o.id !== id);
+  payKey.value++; // total changed: fresh payment panel
+}
 const payPanel = ref<InstanceType<typeof PaymentPanel> | null>(null);
 const cancelReason = ref('');
 const voidTargets = ref<RestaurantOrder[]>([]);
@@ -271,6 +304,7 @@ const dateTime = (s: string) => new Date(s).toLocaleString('en-PK', { day: 'nume
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
 const time = (s: string) => new Date(s).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
+const orderTypeLabel = (k: string) => ORDER_TYPE_LABELS[k] || k;
 const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
 const methods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
 const statusCls = (s: string) => (s === 'paid' ? 'mp-badge-green' : s === 'open' ? 'mp-badge-amber' : 'mp-badge-red');
@@ -355,27 +389,37 @@ function paySelected() {
   if (due.length && !selectedRows.value.some((o) => o.status === 'open')) return startReceive(due[0]);
   const open = selectedRows.value.filter((o) => o.status === 'open');
   if (!open.length) return showToast('Select an unpaid order', 'warning');
-  if (open.length > 1) showToast('Paying one order at a time; starting with the first selected', 'info');
-  startPay(open[0]);
+  startPay([...open].sort((a, b) => a.id - b.id));
 }
 
-function startPay(o: RestaurantOrder) {
-  payOrder.value = o;
+function startPay(o: RestaurantOrder | RestaurantOrder[]) {
+  payOrders.value = Array.isArray(o) ? o : [o];
+  payKey.value++;
 }
 
 async function confirmPay() {
-  if (!payOrder.value || !settings.value || !shop.value || busy.value) return;
+  if (!payOrders.value.length || !settings.value || !shop.value || busy.value) return;
+  const payment = payPanel.value?.build();
+  if (!payment) return; // the panel shows what is missing
   busy.value = true;
   try {
-    const payment = payPanel.value?.build();
-    if (!payment) return; // the panel shows what is missing
-    const paid: RestaurantOrder = (await restaurantApi.payOrder(payOrder.value.id, payment)).data.data;
+    const list = payOrders.value;
+    const paid: RestaurantOrder[] = list.length === 1
+      ? [(await restaurantApi.payOrder(list[0].id, payment)).data.data]
+      : (await restaurantApi.payOrders(list.map((o) => o.id), payment)).data.data;
     if (settings.value.auto_print_receipt && settings.value.receipt_copies > 0) {
-      printReceipt(paid, settings.value, shop.value, settings.value.receipt_copies, false, logoUrl());
-      restaurantApi.markPrinted(paid.id, 'receipt').catch(() => {});
+      for (const o of paid) {
+        printReceipt(o, settings.value, shop.value, settings.value.receipt_copies, false, logoUrl());
+        restaurantApi.markPrinted(o.id, 'receipt').catch(() => {});
+      }
     }
-    showToast(`Token #${paid.token_label} paid · ${paymentSummary(paid, settings.value)}`, 'success');
-    payOrder.value = null;
+    showToast(
+      paid.length === 1
+        ? `Token #${paid[0].token_label} paid · ${paymentSummary(paid[0], settings.value)}`
+        : `${paid.length} bills paid (${paid.map((o) => '#' + o.token_label).join(', ')})`,
+      'success'
+    );
+    payOrders.value = [];
     load();
   } catch (e) {
     showToast(apiError(e, 'Payment failed'), 'error');

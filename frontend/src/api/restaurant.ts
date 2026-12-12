@@ -227,6 +227,7 @@ export const restaurantApi = {
   createOrder: (data: OrderPayload) => api.post('/restaurant/orders', data),
   updateOrder: (id: number, data: OrderPayload) => api.put(`/restaurant/orders/${id}`, data),
   payOrder: (id: number, payment: PaymentPayload) => api.post(`/restaurant/orders/${id}/pay`, { payment }),
+  payOrders: (ids: number[], payment: PaymentPayload) => api.post('/restaurant/orders/pay-many', { ids, payment }),
   cancelOrder: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/cancel`, { reason }),
   deleteOrder: (id: number, reason: string) => api.delete(`/restaurant/orders/${id}`, { data: { reason } }),
   restoreOrder: (id: number) => api.post(`/restaurant/orders/${id}/restore`),
