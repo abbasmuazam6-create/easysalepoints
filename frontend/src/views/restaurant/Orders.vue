@@ -173,24 +173,64 @@
       </template>
     </AppModal>
 
-    <!-- Receive udhaar payment -->
-    <AppModal :model-value="!!receiveOrder" :title="receiveOrder ? `Receive udhaar · Token #${receiveOrder.token_label}` : ''" size="sm" @update:model-value="receiveOrder = null">
-      <template v-if="receiveOrder">
-        <div class="mp-line"><span>Customer</span><b>{{ receiveOrder.customer_name || '—' }}</b></div>
-        <div class="mp-line"><span>Bill total</span><span>{{ fmt(receiveOrder.total) }}</span></div>
-        <div class="mp-line"><span>Already received</span><span>{{ fmt(receiveOrder.khata_paid || 0) }}</span></div>
-        <div class="mp-line" style="font-weight: 800"><span>Still due</span><span style="color: #dc2626">{{ fmt(receiveOrder.khata_balance || 0) }}</span></div>
-        <div class="mp-grid-2" style="margin-top: 10px">
-          <div class="mp-field"><label class="mp-label">Amount received</label><input v-model.number="receiveAmount" type="number" min="1" class="mp-input" /></div>
-          <div class="mp-field">
-            <label class="mp-label">Method</label>
-            <select v-model="receiveMethod" class="mp-select"><option v-for="m in methods" :key="m.key" :value="m.key">{{ m.label }}</option></select>
+    <!-- Receive udhaar: full or part, one or several bills of one customer (oldest settled first) -->
+    <AppModal :model-value="receiveOrders.length > 0" :title="receiveOrders.length > 1 ? `Receive udhaar · ${receiveOrders.length} bills` : receiveOrders.length ? `Receive udhaar · Token #${receiveOrders[0].token_label}` : ''" size="lg" @update:model-value="receiveOrders = []">
+      <div v-if="receiveOrders.length" class="rk">
+        <div class="rk-sec">
+          <div class="rk-head"><i class="fa-solid fa-user"></i> {{ receiveOrders[0].customer_name || 'Customer' }}<span v-if="receiveOrders[0].customer_phone" class="rk-right">{{ receiveOrders[0].customer_phone }}</span></div>
+          <table class="rk-table">
+            <thead><tr><th>Token</th><th>Date</th><th class="r">Bill</th><th class="r">Received</th><th class="r">Due</th><th class="r">This payment</th></tr></thead>
+            <tbody>
+              <tr v-for="(o, i) in receiveOrders" :key="o.id">
+                <td><b>#{{ o.token_label }}</b></td>
+                <td class="mut">{{ shortDate(o.paid_at || o.created_at) }}</td>
+                <td class="r">{{ fmt(o.total) }}</td>
+                <td class="r">{{ fmt(o.khata_paid || 0) }}</td>
+                <td class="r b">{{ fmt(o.khata_balance || 0) }}</td>
+                <td class="r" :class="receiveSplit[i] > 0 ? 'good b' : 'mut'">{{ receiveSplit[i] > 0 ? fmt(receiveSplit[i]) : '—' }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr><td colspan="4">Total due</td><td class="r">{{ fmt(receiveDue) }}</td><td class="r">{{ fmt(receiveAmount || 0) }}</td></tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="rk-sec">
+          <div class="rk-head"><i class="fa-solid fa-hand-holding-dollar"></i> Amount</div>
+          <div class="rk-body">
+            <div class="rk-seg">
+              <button type="button" :class="{ on: receiveMode === 'full' }" @click="setReceiveMode('full')">Full · {{ fmt(receiveDue) }}</button>
+              <button type="button" :class="{ on: receiveMode === 'part' }" @click="setReceiveMode('part')">Part payment</button>
+            </div>
+            <div class="rk-row3">
+              <div>
+                <label class="rk-label">Amount received</label>
+                <input v-model.number="receiveAmount" type="number" min="1" :max="receiveDue" class="rk-in strong" :readonly="receiveMode === 'full'" @focus="($event.target as HTMLInputElement).select()" @keydown.enter.prevent="confirmReceive" />
+              </div>
+              <div>
+                <label class="rk-label">Still due after this</label>
+                <div class="rk-static" :class="receiveLeft > 0.009 ? 'warn' : 'good'">{{ fmt(Math.max(0, receiveLeft)) }}</div>
+              </div>
+              <div>
+                <label class="rk-label">Method</label>
+                <select v-model="receiveMethod" class="rk-in"><option v-for="m in methods" :key="m.key" :value="m.key">{{ m.label }}</option></select>
+              </div>
+            </div>
+            <div v-if="receiveMode === 'part'" class="rk-chips">
+              <span class="mut">Quick:</span>
+              <button v-for="q in receiveQuick" :key="q" type="button" class="rk-chip" :class="{ on: Number(receiveAmount) === q }" @click="receiveAmount = q">{{ fmt(q) }}</button>
+            </div>
+            <input v-if="receiveMethod !== 'cash'" v-model="receiveRef" class="rk-in" style="margin-top: 8px" placeholder="Reference / TID (optional)" />
+            <p v-if="receiveError" class="rk-error"><i class="fa-solid fa-triangle-exclamation"></i> {{ receiveError }}</p>
+            <p v-else-if="receiveOrders.length > 1" class="mut" style="margin-top: 6px; font-size: 11px">Oldest bills are settled first.</p>
           </div>
         </div>
-        <p class="mp-muted" style="margin-top: 6px">Saved on the customer's ledger, same as Customers › Receipts.</p>
-      </template>
+      </div>
       <template #footer>
-        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy || !receiveAmount || receiveAmount > (receiveOrder?.khata_balance || 0) + 0.001" @click="confirmReceive">Receive {{ fmt(receiveAmount || 0) }}</button>
+        <button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || !!receiveError || !(receiveAmount > 0)" @click="confirmReceive">
+          <i class="fa-solid fa-check"></i> Receive {{ fmt(receiveAmount || 0) }}{{ receiveLeft > 0.009 ? ` · ${fmt(receiveLeft)} stays on khata` : '' }}
+        </button>
       </template>
     </AppModal>
 
@@ -404,7 +444,7 @@ function bulkPrint(type: 'receipt' | 'kot') {
 
 function paySelected() {
   const due = selectedRows.value.filter((o) => (o.khata_balance || 0) > 0);
-  if (due.length && !selectedRows.value.some((o) => o.status === 'open')) return startReceive(due[0]);
+  if (due.length && !selectedRows.value.some((o) => o.status === 'open')) return startReceive(due);
   const open = selectedRows.value.filter((o) => o.status === 'open');
   if (!open.length) return showToast('Select an unpaid order', 'warning');
   startPay([...open].sort((a, b) => a.id - b.id));
@@ -446,23 +486,60 @@ async function confirmPay() {
   }
 }
 
-const receiveOrder = ref<RestaurantOrder | null>(null);
+const receiveOrders = ref<RestaurantOrder[]>([]);
 const receiveAmount = ref<number>(0);
 const receiveMethod = ref('cash');
-function startReceive(o: RestaurantOrder) {
-  receiveOrder.value = o;
-  receiveAmount.value = Number(o.khata_balance || 0);
+const receiveRef = ref('');
+const receiveMode = ref<'full' | 'part'>('full');
+const receiveDue = computed(() => Math.round(receiveOrders.value.reduce((t, o) => t + Number(o.khata_balance || 0), 0) * 100) / 100);
+const receiveLeft = computed(() => Math.round((receiveDue.value - Number(receiveAmount.value || 0)) * 100) / 100);
+/** How this payment is shared over the bills: oldest first. */
+const receiveSplit = computed(() => {
+  let left = Number(receiveAmount.value || 0);
+  return receiveOrders.value.map((o) => {
+    const take = Math.max(0, Math.min(Number(o.khata_balance || 0), left));
+    left -= take;
+    return Math.round(take * 100) / 100;
+  });
+});
+const receiveQuick = computed(() => {
+  const d = receiveDue.value;
+  const out = new Set<number>();
+  [500, 1000, 2000, 5000].forEach((v) => v < d && out.add(v));
+  if (d > 1) out.add(Math.round(d / 2));
+  return [...out].sort((a, b) => a - b);
+});
+const receiveError = computed(() => {
+  const a = Number(receiveAmount.value || 0);
+  if (a > receiveDue.value + 0.009) return `That is more than the ${fmt(receiveDue.value)} due.`;
+  return '';
+});
+const shortDate = (s?: string | null) => (s ? new Date(String(s).replace(' ', 'T')).toLocaleDateString('en-PK', { day: '2-digit', month: 'short' }) : '');
+
+function startReceive(list: RestaurantOrder | RestaurantOrder[]) {
+  const arr = (Array.isArray(list) ? list : [list]).filter((o) => Number(o.khata_balance || 0) > 0);
+  if (!arr.length) return showToast('Nothing is due on the selected bills', 'warning');
+  const key = (o: RestaurantOrder) => o.customer_id || o.customer_phone || o.customer_name || '';
+  if (new Set(arr.map(key)).size > 1) return showToast('Select udhaar bills of one customer at a time', 'warning');
+  receiveOrders.value = [...arr].sort((a, b) => String(a.paid_at || a.created_at).localeCompare(String(b.paid_at || b.created_at)) || a.id - b.id);
+  receiveMode.value = 'full';
+  receiveAmount.value = receiveDue.value;
   receiveMethod.value = 'cash';
+  receiveRef.value = '';
+}
+function setReceiveMode(m: 'full' | 'part') {
+  receiveMode.value = m;
+  receiveAmount.value = m === 'full' ? receiveDue.value : 0;
 }
 async function confirmReceive() {
-  const o = receiveOrder.value;
-  if (!o || !o.sale_id) return;
+  const list = receiveOrders.value;
+  const amount = Number(receiveAmount.value || 0);
+  if (!list.length || amount <= 0 || receiveError.value || busy.value) return;
   busy.value = true;
   try {
-    const full = Math.abs(Number(receiveAmount.value) - Number(o.khata_balance || 0)) < 0.01;
-    await restaurantApi.receiveKhata(o.sale_id, Number(receiveAmount.value), receiveMethod.value, full);
-    showToast(`Received ${fmt(receiveAmount.value)} from ${o.customer_name || 'customer'}`, 'success');
-    receiveOrder.value = null;
+    const res = await restaurantApi.receiveKhata(list.map((o) => o.id), amount, receiveMethod.value, receiveRef.value.trim() || null);
+    showToast(res.data?.message || `Received ${fmt(amount)}`, 'success');
+    receiveOrders.value = [];
     load();
   } catch (e) {
     showToast(apiError(e, 'Could not save the payment'), 'error');
@@ -556,4 +633,31 @@ onMounted(async () => {
 <style scoped>
 .token-link { color: #047857; text-decoration: none; }
 .token-link:hover { text-decoration: underline; }
+.rk { display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
+.rk-sec { border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; background: #fff; }
+.rk-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f9fafb; border-bottom: 1px solid #eef0f3; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #4b5563; }
+.rk-right { margin-left: auto; text-transform: none; font-weight: 600; letter-spacing: 0; }
+.rk-body { padding: 10px; }
+.rk-table { width: 100%; border-collapse: collapse; }
+.rk-table th { font-size: 10.5px; font-weight: 600; color: #6b7280; text-align: left; padding: 6px 10px 4px; text-transform: uppercase; }
+.rk-table td { padding: 5px 10px; border-top: 1px solid #f3f4f6; }
+.rk-table .r { text-align: right; }
+.rk-table tfoot td { font-weight: 700; background: #f9fafb; }
+.rk .b { font-weight: 700; } .rk .mut { color: #9ca3af; } .rk .good { color: #047857; }
+.rk-seg { display: inline-flex; background: #f3f4f6; border-radius: 8px; padding: 2px; margin-bottom: 10px; }
+.rk-seg button { padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #6b7280; }
+.rk-seg button.on { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.rk-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.rk-label { display: block; font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+.rk-in { width: 100%; height: 30px; padding: 0 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12.5px; background: #fff; }
+.rk-in:focus { outline: none; border-color: #10b981; }
+.rk-in.strong { font-weight: 700; }
+.rk-in[readonly] { background: #f3f4f6; }
+.rk-static { height: 30px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; font-weight: 700; }
+.rk-static.good { background: #ecfdf5; color: #047857; }
+.rk-static.warn { background: #fffbeb; color: #b45309; }
+.rk-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 11px; }
+.rk-chip { padding: 2px 9px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 11px; background: #fff; }
+.rk-chip.on { background: #059669; border-color: #059669; color: #fff; }
+.rk-error { margin-top: 8px; font-size: 12px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 5px 9px; }
 </style>

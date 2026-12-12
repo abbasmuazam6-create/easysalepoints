@@ -687,4 +687,38 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertNotEquals('—', $reverted['by']);
         $this->assertCount(1, $this->getJson('/api/restaurant/payment-history?type=udhaar_collected')->json('data.events'));
     }
+
+    public function test_udhaar_can_be_received_in_part_over_several_bills_oldest_first(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 600);
+        $customerId = $this->makeCustomer($shopId);
+        $onKhata = fn ($qty) => $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => $qty]],
+            'payment' => ['method' => 'credit', 'customer_id' => $customerId],
+        ])->assertStatus(201)->json('data');
+        $a = $onKhata(1); // 600
+        $b = $onKhata(2); // 1200
+        $balance = fn () => (float) DB::table('customers')->where('id', $customerId)->value('balance');
+        $start = $balance();
+
+        // more than due is refused
+        $this->postJson('/api/restaurant/khata/receive', ['order_ids' => [$a['id'], $b['id']], 'amount' => 5000, 'method' => 'cash'])->assertStatus(422);
+
+        // part payment of 800: bill A (oldest) fully settled, 200 goes to bill B
+        $r = $this->postJson('/api/restaurant/khata/receive', ['order_ids' => [$b['id'], $a['id']], 'amount' => 800, 'method' => 'cash'])->assertOk();
+        $this->assertEquals(1000, (float) $r->json('data.still_due'));
+        $this->assertEquals(600, (float) DB::table('sales')->where('id', $a['sale_id'])->value('paid'));
+        $this->assertEquals(200, (float) DB::table('sales')->where('id', $b['sale_id'])->value('paid'));
+        $this->assertEquals($start - 800, $balance());
+
+        // the rest later
+        $r2 = $this->postJson('/api/restaurant/khata/receive', ['order_ids' => [$b['id']], 'amount' => 1000, 'method' => 'jazzcash'])->assertOk();
+        $this->assertEquals(0, (float) $r2->json('data.still_due'));
+        $this->assertEquals($start - 1800, $balance());
+
+        // it shows in the payment history as udhaar collected (one line per bill: 600 + 200, then 1000)
+        $this->assertCount(3, $this->getJson('/api/restaurant/payment-history?type=udhaar_collected')->json('data.events'));
+    }
 }

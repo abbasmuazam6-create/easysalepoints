@@ -249,10 +249,9 @@ export const restaurantApi = {
   createCustomer: (data: { name: string; phone?: string | null; address?: string | null }) => api.post('/customers', data),
 
   // Udhaar bills: receive payment through the existing Customer Receipts endpoints
-  receiveKhata: (saleId: number, amount: number, paymentMethod: string, fullBalance: boolean) =>
-    fullBalance
-      ? api.post('/customer-receipts/pay', { receiptIds: [saleId], paymentMethod })
-      : api.post('/customer-receipts/partial-pay', { receiptPayments: [{ receiptId: saleId, amount }], paymentMethod }),
+  /** Receive udhaar (full or part) on one or several bills of one customer; oldest settled first. */
+  receiveKhata: (orderIds: number[], amount: number, method: string, reference?: string | null) =>
+    api.post('/restaurant/khata/receive', { order_ids: orderIds, amount, method, reference }),
 
   // Reports
   getSummary: (params?: { from?: string; to?: string }) => api.get('/restaurant/reports/summary', { params }),

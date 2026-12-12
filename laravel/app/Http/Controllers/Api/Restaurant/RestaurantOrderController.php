@@ -1113,6 +1113,88 @@ class RestaurantOrderController extends RestaurantBaseController
         return $received;
     }
 
+    /**
+     * Orders > Udhaar: receive money against one or several udhaar bills of the same customer.
+     * Any amount up to what is due: full or part. Oldest bills are settled first. Recorded the same way
+     * as Customer Receipts (payments row per bill, sale.paid up, customer khata down).
+     */
+    public function receiveKhata(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+        $v = Validator::make($request->all(), [
+            'order_ids' => 'required|array|min:1|max:50',
+            'order_ids.*' => 'integer',
+            'amount' => 'required|numeric|min:1',
+            'method' => 'required|string|max:30',
+            'reference' => 'nullable|string|max:100',
+        ]);
+        if ($v->fails()) return $this->fail('Validation failed', 422, $v->errors());
+        $data = $v->validated();
+        $userId = $request->user()->id;
+
+        try {
+            $result = DB::transaction(function () use ($shop, $data, $userId) {
+                $orders = Order::where('shop_id', $shop->id)->whereIn('id', array_unique($data['order_ids']))->whereNotNull('sale_id')->get();
+                $sales = Sale::where('shop_id', $shop->id)->whereIn('id', $orders->pluck('sale_id'))->orderBy('created_at')->orderBy('id')->lockForUpdate()->get();
+                if ($sales->isEmpty()) {
+                    throw new \RuntimeException('The selected bills are not on udhaar.');
+                }
+                if ($sales->pluck('customer_id')->unique()->count() > 1) {
+                    throw new \RuntimeException('Select udhaar bills of one customer at a time.');
+                }
+                $due = round((float) $sales->sum(fn ($s) => max(0, (float) $s->total - (float) $s->paid)), 2);
+                $amount = round((float) $data['amount'], 2);
+                if ($due <= 0.009) {
+                    throw new \RuntimeException('Nothing is due on the selected bills.');
+                }
+                if ($amount > $due + 0.009) {
+                    throw new \RuntimeException('Amount is more than what is due (' . number_format($due) . ').');
+                }
+
+                $left = $amount;
+                $lines = [];
+                foreach ($sales as $sale) {
+                    if ($left <= 0.009) break;
+                    $open = round(max(0, (float) $sale->total - (float) $sale->paid), 2);
+                    if ($open <= 0.009) continue;
+                    $take = min($open, $left);
+                    Payment::create([
+                        'shop_id' => $shop->id,
+                        'user_id' => $userId,
+                        'customer_id' => $sale->customer_id,
+                        'payable_type' => Sale::class,
+                        'payable_id' => $sale->id,
+                        'amount' => $take,
+                        'payment_method' => $data['method'],
+                        'payment_type' => 'customer_receipt',
+                        'payment_date' => now()->format('Y-m-d H:i:s'),
+                        'reference_number' => ($data['reference'] ?? null) ?: 'PAY-' . time() . '-' . $sale->id,
+                        'notes' => 'Restaurant udhaar received',
+                        'status' => 'completed',
+                    ]);
+                    $sale->paid = round((float) $sale->paid + $take, 2);
+                    $sale->save();
+                    $lines[] = ['sale_id' => $sale->id, 'amount' => $take, 'still_due' => round($open - $take, 2)];
+                    $left = round($left - $take, 2);
+                }
+
+                $customerId = $sales->first()->customer_id;
+                if ($customerId) {
+                    $customer = Customer::where('shop_id', $shop->id)->lockForUpdate()->find($customerId);
+                    if ($customer) {
+                        $customer->balance = max(0, (float) ($customer->balance ?? 0) - $amount);
+                        $customer->save();
+                    }
+                }
+                return ['received' => $amount, 'still_due' => round($due - $amount, 2), 'bills' => $lines];
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+        return $this->ok($result, 'Received Rs ' . number_format($result['received']) . ($result['still_due'] > 0 ? ' · Rs ' . number_format($result['still_due']) . ' still due' : ' · fully settled'));
+    }
+
     /** Orders > Udhaar: cancel the money received against a bill's udhaar (the bill stays on the khata). */
     public function undoReceived(Request $request, $id)
     {
