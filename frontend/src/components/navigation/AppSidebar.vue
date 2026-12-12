@@ -2,7 +2,7 @@
 <aside
   ref="sidebarRef"
   class="bg-gradient-to-b from-emerald-800 to-emerald-900 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl shrink-0"
-  :class="collapsed ? 'w-12' : 'w-44'"
+  :class="collapsed ? 'w-12' : 'w-52'"
   @mouseleave="handleNavLeave"
 >
 
