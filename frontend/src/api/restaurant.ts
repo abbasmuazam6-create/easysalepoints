@@ -232,7 +232,8 @@ export const restaurantApi = {
   deleteOrder: (id: number, reason: string) => api.delete(`/restaurant/orders/${id}`, { data: { reason } }),
   restoreOrder: (id: number) => api.post(`/restaurant/orders/${id}/restore`),
   getRiders: () => api.get('/restaurant/riders'),
-  revertPayment: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/revert-payment`, { reason }),
+  revertPayment: (id: number, reason: string, undoReceived = false) => api.post(`/restaurant/orders/${id}/revert-payment`, { reason, undo_received: undoReceived }),
+  undoReceived: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/undo-received`, { reason }),
   markPrinted: (id: number, type: 'receipt' | 'kot') => api.post(`/restaurant/orders/${id}/printed`, { type }),
 
   // Kitchen

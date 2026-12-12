@@ -12,6 +12,7 @@
       @pay-selected="paySelected"
       @view-selected="viewing = selectedRows[0] || null"
       @revert-selected="revertSelected"
+      @undo-received="undoReceivedSelected"
       @cancel-selected="startVoid('cancel')"
       @delete-selected="startVoid('delete')"
       @restore-selected="restoreSelected"
@@ -192,9 +193,16 @@
       <div class="mp-field">
         <div class="mp-muted" style="margin-bottom: 6px">Token(s): <b>{{ voidTargets.map((o) => '#' + o.token_label).join(', ') }}</b></div>
         <label class="mp-label">Reason (saved in the audit log)</label>
-        <input v-model="cancelReason" class="mp-input" :placeholder="voidMode === 'revert' ? 'e.g. paid by mistake, wrong payment method' : voidMode === 'delete' ? 'e.g. test order, entered twice' : 'e.g. customer left, wrong order'" />
+        <input v-model="cancelReason" class="mp-input" :placeholder="voidMode === 'undo' ? 'e.g. receipt entered by mistake' : voidMode === 'revert' ? 'e.g. paid by mistake, wrong payment method' : voidMode === 'delete' ? 'e.g. test order, entered twice' : 'e.g. customer left, wrong order'" />
         <p v-if="voidMode === 'revert'" class="mp-muted" style="margin-top: 6px">
           The bill becomes <b>unpaid</b> again, so you can edit it or take payment again. Stock is put back, and an udhaar bill is taken off the customer's khata.
+        </p>
+        <label v-if="voidMode === 'revert' && voidTargets.some((o) => o.sale_id)" class="mp-muted" style="display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e">
+          <input v-model="undoReceived" type="checkbox" style="margin-top: 2px" />
+          <span>Also cancel the udhaar already received on this bill <template v-if="receivedOnTargets > 0">(<b>{{ fmt(receivedOnTargets) }}</b>)</template>, if any. Needed to revert it when some was received; give that cash back to the customer or keep it as a new payment.</span>
+        </label>
+        <p v-if="voidMode === 'undo'" class="mp-muted" style="margin-top: 6px">
+          The <b>{{ fmt(receivedOnTargets) }}</b> received on this udhaar is cancelled and goes back on the customer's khata. The bill itself stays paid on udhaar. Use this when a receipt was entered by mistake.
         </p>
         <p v-else-if="voidMode === 'delete'" class="mp-muted" style="margin-top: 6px">
           Deleted orders are hidden from lists and reports. You can see them in the <b>Deleted</b> tab and restore them. Paid bills cannot be deleted: revert the payment first.
@@ -203,7 +211,7 @@
       </div>
       <template #footer>
         <button class="mp-btn mp-btn-block" :class="voidMode === 'revert' ? 'mp-btn-primary' : 'mp-btn-danger'" :disabled="busy || cancelReason.trim().length < 3" @click="confirmVoid">
-          {{ voidMode === 'revert' ? 'Revert payment' : voidMode === 'delete' ? `Delete ${voidTargets.length} order(s)` : `Cancel ${voidTargets.length} order(s)` }}
+          {{ voidMode === 'undo' ? 'Undo received udhaar' : voidMode === 'revert' ? 'Revert payment' : voidMode === 'delete' ? `Delete ${voidTargets.length} order(s)` : `Cancel ${voidTargets.length} order(s)` }}
         </button>
       </template>
     </AppModal>
@@ -251,6 +259,7 @@ const actions = computed(() => {
     { key: 'kot', label: 'Print KOTs', class: 'edit', event: 'print-kots', requiresSelection: true },
     ...(canVoid.value ? [
       { key: 'revert', label: 'Revert payment', class: 'revert', event: 'revert-selected', requiresSelection: true },
+      ...(status.value === 'khata' ? [{ key: 'undo', label: 'Undo received udhaar', class: 'revert', event: 'undo-received', requiresSelection: true }] : []),
       { key: 'cancel', label: 'Cancel', class: 'damaged', event: 'cancel-selected', requiresSelection: true },
     ] : []),
     ...(canDelete.value ? [{ key: 'delete', label: 'Delete', event: 'delete-selected', requiresSelection: true }] : []),
@@ -290,10 +299,13 @@ function dropPayOrder(id: number) {
 const payPanel = ref<InstanceType<typeof PaymentPanel> | null>(null);
 const cancelReason = ref('');
 const voidTargets = ref<RestaurantOrder[]>([]);
-const voidMode = ref<'cancel' | 'revert' | 'delete'>('cancel');
+const voidMode = ref<'cancel' | 'revert' | 'delete' | 'undo'>('cancel');
+const undoReceived = ref(false); // revert: also cancel udhaar already received on the bill
+const receivedOnTargets = computed(() => voidTargets.value.reduce((t, o) => t + Number(o.khata_paid || 0), 0));
 const voidTitle = computed(() => {
   const n = voidTargets.value.length;
   if (voidMode.value === 'revert') return `Revert payment · token #${voidTargets.value[0]?.token_label || ''}`;
+  if (voidMode.value === 'undo') return `Undo received udhaar · token #${voidTargets.value[0]?.token_label || ''}`;
   return `${voidMode.value === 'delete' ? 'Delete' : 'Cancel'} ${n === 1 ? 'token #' + voidTargets.value[0]?.token_label : n + ' orders'}`;
 });
 const { can } = usePermissions();
@@ -468,6 +480,15 @@ function startVoid(mode: 'cancel' | 'delete') {
   cancelReason.value = '';
 }
 
+function undoReceivedSelected() {
+  const list = selectedRows.value.filter((o) => Number(o.khata_paid || 0) > 0);
+  if (!list.length) return showToast('Select an udhaar bill with money received on it', 'warning');
+  if (list.length > 1) showToast('One bill at a time; starting with the first selected', 'info');
+  voidMode.value = 'undo';
+  voidTargets.value = [list[0]];
+  cancelReason.value = '';
+}
+
 function revertSelected() {
   const paid = selectedRows.value.filter((o) => o.status === 'paid');
   if (!paid.length) return showToast('Select a paid order to revert', 'warning');
@@ -475,6 +496,7 @@ function revertSelected() {
   voidMode.value = 'revert';
   voidTargets.value = [paid[0]];
   cancelReason.value = '';
+  undoReceived.value = false;
 }
 
 async function confirmVoid() {
@@ -484,7 +506,8 @@ async function confirmVoid() {
   const failed: string[] = [];
   for (const o of voidTargets.value) {
     try {
-      if (voidMode.value === 'revert') await restaurantApi.revertPayment(o.id, reason);
+      if (voidMode.value === 'revert') await restaurantApi.revertPayment(o.id, reason, undoReceived.value);
+      else if (voidMode.value === 'undo') await restaurantApi.undoReceived(o.id, reason);
       else if (voidMode.value === 'delete') await restaurantApi.deleteOrder(o.id, reason);
       else await restaurantApi.cancelOrder(o.id, reason);
       ok++;
@@ -493,7 +516,7 @@ async function confirmVoid() {
     }
   }
   busy.value = false;
-  const verb = voidMode.value === 'revert' ? 'reverted' : voidMode.value === 'delete' ? 'deleted' : 'cancelled';
+  const verb = voidMode.value === 'undo' ? 'updated (received udhaar cancelled)' : voidMode.value === 'revert' ? 'reverted' : voidMode.value === 'delete' ? 'deleted' : 'cancelled';
   if (ok) showToast(`${ok} order(s) ${verb}`, 'success');
   if (failed.length) showToast(failed.join(' · '), 'error');
   voidTargets.value = [];

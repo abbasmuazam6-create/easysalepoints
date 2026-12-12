@@ -624,4 +624,38 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(0, (float) $this->getJson('/api/restaurant/dashboard')->json('data.money.udhaar_outstanding'));
         $this->assertEquals(0, (float) $this->getJson('/api/restaurant/reports/business')->json('data.udhaar.outstanding'));
     }
+
+    public function test_received_udhaar_can_be_undone_and_bill_reverted_from_orders(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000);
+        $customerId = $this->makeCustomer($shopId);
+        $order = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+            'payment' => ['parts' => [['method' => 'cash', 'amount' => 200], ['method' => 'credit', 'amount' => 800]], 'customer_id' => $customerId],
+        ])->assertStatus(201)->json('data');
+        $balance = fn () => (float) DB::table('customers')->where('id', $customerId)->value('balance');
+        $start = $balance();
+
+        // 300 received on the udhaar (Orders > Receive udhaar uses these endpoints)
+        $this->postJson('/api/customer-receipts/partial-pay', ['receiptPayments' => [['receiptId' => $order['sale_id'], 'amount' => 300]], 'paymentMethod' => 'cash'])->assertOk();
+        $this->assertEquals($start - 300, $balance());
+
+        // revert without the tick is refused and says how much was received
+        $msg = $this->postJson("/api/restaurant/orders/{$order['id']}/revert-payment", ['reason' => 'Wrong bill'])->assertStatus(422)->json('message');
+        $this->assertStringContainsString('300', $msg);
+
+        // undo the receipt only: back on the khata, bill stays paid on udhaar
+        $this->postJson("/api/restaurant/orders/{$order['id']}/undo-received", ['reason' => 'Entered twice'])->assertOk();
+        $this->assertEquals($start, $balance());
+        $row = collect($this->getJson('/api/restaurant/orders?khata=1&all_dates=1')->json('data'))->firstWhere('id', $order['id']);
+        $this->assertEquals(800, (float) $row['khata_balance']);
+
+        // receive again, then revert with the tick: receipt and udhaar both gone
+        $this->postJson('/api/customer-receipts/partial-pay', ['receiptPayments' => [['receiptId' => $order['sale_id'], 'amount' => 100]], 'paymentMethod' => 'cash'])->assertOk();
+        $this->postJson("/api/restaurant/orders/{$order['id']}/revert-payment", ['reason' => 'Wrong bill', 'undo_received' => true])
+            ->assertOk()->assertJsonPath('data.status', 'open');
+        $this->assertEquals($start - 800, $balance());
+    }
 }

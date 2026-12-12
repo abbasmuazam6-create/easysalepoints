@@ -399,19 +399,21 @@ class RestaurantOrderController extends RestaurantBaseController
         $shop = $this->restaurantShop($request);
         if (!$shop) return $this->notRestaurant();
 
-        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255']);
+        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255', 'undo_received' => 'nullable|boolean']);
         if ($v->fails()) return $this->fail('Please give a reason for reverting the payment.', 422, $v->errors());
+        $undoReceived = $request->boolean('undo_received');
 
         $order = Order::where('shop_id', $shop->id)->findOrFail($id);
         $before = $order->only(['status', 'total', 'paid_amount', 'payment_method', 'payment_reference', 'sale_id', 'paid_at']);
+        $undone = 0.0;
 
         try {
-            DB::transaction(function () use ($order) {
+            DB::transaction(function () use ($order, $undoReceived, &$undone) {
                 $locked = Order::where('id', $order->id)->lockForUpdate()->first();
                 if ($locked->status !== 'paid') {
                     throw new \RuntimeException('Only paid bills can be reverted (this one is ' . $locked->status . ').');
                 }
-                $this->reverseCredit($locked);
+                $undone = $this->reverseCredit($locked, $undoReceived);
                 if (\Illuminate\Support\Facades\Schema::hasTable('inventory_movements')) {
                     InventoryService::reverseReference($locked->shop_id, 'restaurant_order', $locked->id);
                 }
@@ -432,7 +434,7 @@ class RestaurantOrderController extends RestaurantBaseController
         } catch (\RuntimeException $e) {
             return $this->fail($e->getMessage());
         }
-        $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason]);
+        $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason, 'udhaar_received_undone' => $undone]);
 
         return $this->ok($order->fresh(['items', 'payments', 'user:id,name']), 'Payment reverted. The bill is open again.');
     }
@@ -1031,28 +1033,29 @@ class RestaurantOrderController extends RestaurantBaseController
         return $sale;
     }
 
-    protected function reverseCredit(Order $order): void
+    /**
+     * Take an udhaar bill off the khata. If money was already received against it (Orders > Receive
+     * udhaar), $undoReceived first cancels those receipts too; otherwise the revert is refused.
+     * Returns the amount of received udhaar that was cancelled.
+     */
+    protected function reverseCredit(Order $order, bool $undoReceived = false): float
     {
         if (!$order->sale_id) {
-            return;
+            return 0.0;
         }
         $sale = Sale::where('shop_id', $order->shop_id)->lockForUpdate()->find($order->sale_id);
         if (!$sale) {
-            return;
+            return 0.0;
         }
-        // Money already collected against this udhaar entry (Customer Receipts / Orders > Receive udhaar).
-        // Only this shop's receipts made after the entry count: old rows with a reused sale id do not.
-        $receipts = Payment::where('shop_id', $order->shop_id)
-            ->where('payable_id', $sale->id)
-            ->where(fn ($w) => $w->where('payable_type', Sale::class)->orWhere('payable_type', 'sale')->orWhere('payable_type', 'like', '%Sale'))
-            ->when($sale->created_at, fn ($w) => $w->where('created_at', '>=', $sale->created_at->copy()->subMinute()))
-            ->orderBy('created_at')
-            ->get(['amount', 'created_at']);
-        $received = round(max((float) $sale->paid, (float) $receipts->sum('amount')), 2);
+        [$received, $receipts] = $this->khataReceipts($sale);
+        $undone = 0.0;
         if ($received > 0.009) {
-            $when = $receipts->first()?->created_at?->format('d M Y');
-            throw new \RuntimeException('Rs ' . number_format($received) . ' of this udhaar (' . $sale->invoice_number . ') was already received'
-                . ($when ? ' on ' . $when : '') . ' in Customer Receipts. Reverse that receipt first, then revert this bill.');
+            if (!$undoReceived) {
+                $when = $receipts->first()?->created_at?->format('d M Y');
+                throw new \RuntimeException('Rs ' . number_format($received) . ' of this udhaar was already received' . ($when ? ' on ' . $when : '')
+                    . '. Tick "Also cancel the udhaar already received" to revert it.');
+            }
+            $undone = $this->undoKhataReceipts($sale, $received, $receipts);
         }
 
         if ($sale->customer_id) {
@@ -1064,6 +1067,65 @@ class RestaurantOrderController extends RestaurantBaseController
             }
         }
         $sale->delete(); // soft delete, same as deleting a sale today
+        return $undone;
+    }
+
+    /** Money received against an udhaar entry: [amount, receipt rows]. Only this shop's receipts made after the entry. */
+    protected function khataReceipts(Sale $sale): array
+    {
+        $receipts = Payment::where('shop_id', $sale->shop_id)
+            ->where('payable_id', $sale->id)
+            ->where(fn ($w) => $w->where('payable_type', Sale::class)->orWhere('payable_type', 'sale')->orWhere('payable_type', 'like', '%Sale'))
+            ->when($sale->created_at, fn ($w) => $w->where('created_at', '>=', $sale->created_at->copy()->subMinute()))
+            ->orderBy('created_at')
+            ->get();
+        return [round(max((float) $sale->paid, (float) $receipts->sum('amount')), 2), $receipts];
+    }
+
+    /** Cancel the receipts of an udhaar entry: the amount goes back on the khata (same as Customer Receipts > Revert). */
+    protected function undoKhataReceipts(Sale $sale, float $received, $receipts): float
+    {
+        foreach ($receipts as $r) {
+            $r->delete();
+        }
+        $sale->paid = 0;
+        $sale->save();
+        if ($sale->customer_id) {
+            $customer = Customer::where('shop_id', $sale->shop_id)->lockForUpdate()->find($sale->customer_id);
+            if ($customer) {
+                $customer->balance = (float) ($customer->balance ?? 0) + $received;
+                $customer->save();
+            }
+        }
+        return $received;
+    }
+
+    /** Orders > Udhaar: cancel the money received against a bill's udhaar (the bill stays on the khata). */
+    public function undoReceived(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255']);
+        if ($v->fails()) return $this->fail('Please give a reason.', 422, $v->errors());
+
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        try {
+            $undone = DB::transaction(function () use ($order) {
+                $sale = $order->sale_id ? Sale::where('shop_id', $order->shop_id)->lockForUpdate()->find($order->sale_id) : null;
+                if (!$sale) {
+                    throw new \RuntimeException('This bill is not on udhaar.');
+                }
+                [$received, $receipts] = $this->khataReceipts($sale);
+                if ($received <= 0.009) {
+                    throw new \RuntimeException('Nothing has been received on this udhaar yet.');
+                }
+                return $this->undoKhataReceipts($sale, $received, $receipts);
+            });
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage());
+        }
+        $this->audit($request, $shop, 'restaurant_order.udhaar_received_undone', $order, null, ['reason' => $request->reason, 'amount' => $undone]);
+        return $this->ok(['amount' => $undone], 'Rs ' . number_format($undone) . ' received is cancelled; it is back on the khata.');
     }
 
     protected function audit(Request $request, Shop $shop, string $action, Order $order, ?array $before, array $extra = []): void
