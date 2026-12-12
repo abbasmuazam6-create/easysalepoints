@@ -278,6 +278,7 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
       ${st && st.token !== order.token_label ? `<tr><td class="k">Bill token</td><td class="v">${esc(order.token_label)}</td></tr>` : ''}
       <tr><td class="k">Time</td><td class="v">${fmtTime(now)} · ${fmtDate(now)}</td></tr>
       <tr><td class="k">Order</td><td class="v">${esc(order.order_no)}</td></tr>
+      ${order.customer_name ? `<tr><td class="k">Customer</td><td class="v">${esc(order.customer_name)}</td></tr>` : ''}
       ${order.user?.name ? `<tr><td class="k">By</td><td class="v">${esc(order.user.name)}</td></tr>` : ''}
       ${(order as any).rider_name ? `<tr><td class="k">Rider</td><td class="v">${esc((order as any).rider_name)}</td></tr>` : ''}
     </table>
