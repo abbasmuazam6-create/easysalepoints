@@ -292,7 +292,7 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
  * One KOT per kitchen station (main kitchen first), each with its own token and only its items.
  * On an add-on, stations with nothing new are skipped. Without stations: one KOT as before.
  */
-export function kotTicketsHtml(order: RestaurantOrder, settings: RestaurantSettings, duplicate: boolean): string {
+export function kotTicketsHtml(order: RestaurantOrder, settings: RestaurantSettings, duplicate: boolean, allStations = false): string {
   const stations = (settings.kitchen_stations || []);
   const groups = new Map<string, RestaurantOrder['items']>();
   for (const it of order.items) {
@@ -306,7 +306,7 @@ export function kotTicketsHtml(order: RestaurantOrder, settings: RestaurantSetti
   for (const k of groups.keys()) if (!ordered.includes(k)) ordered.push(k);
   const multi = ordered.length > 1 || ordered[0] !== 'main';
   const toMake = (items: RestaurantOrder['items']) => items.some((it) => Number(it.quantity) - Math.min(Number(it.done_quantity || 0), Number(it.quantity)) > 0.0005);
-  let keys = Number(order.kitchen_round || 1) > 1 ? ordered.filter((k) => toMake(groups.get(k)!)) : ordered;
+  let keys = !allStations && Number(order.kitchen_round || 1) > 1 ? ordered.filter((k) => toMake(groups.get(k)!)) : ordered;
   if (!keys.length) keys = ordered; // reprint of a finished order: print all
   return keys
     .map((k) => {
@@ -350,52 +350,83 @@ export function ticketDocument(body: string, width: number, title: string, style
  * fit = 'printer': no page size; bill drawn at the printer's print width (72 mm on 80 mm paper,
  *                  48 mm on 58 mm) and the driver's roll paper size (e.g. 80 x 3276 mm) ends the bill.
  */
+/**
+ * Every ticket (each KOT, each kitchen's KOT, each bill copy) is sent as its OWN print job, one after
+ * another. Roll printers set to "let the printer decide" (80 x 3276 mm) print only the first page of
+ * a job, so KOT + bill or two kitchens' KOTs in one job lost everything after the first ticket.
+ */
+let printQueue: Promise<void> = Promise.resolve();
+
 function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact', printWidth: number = 0): void {
-  const iframe = document.createElement('iframe');
-  // Off-screen but with real width, so the bill can be measured before printing
-  iframe.style.position = 'fixed';
-  iframe.style.left = '-10000px';
-  iframe.style.top = '0';
-  iframe.style.width = `${width}mm`;
-  iframe.style.height = '10px';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
+  const tpl = document.createElement('template');
+  tpl.innerHTML = body;
+  const tickets = Array.from(tpl.content.children).map((el) => el.outerHTML).filter((h) => h.trim());
+  const jobs = tickets.length ? tickets : [body];
+  jobs.forEach((ticket, i) => {
+    const name = jobs.length > 1 ? `${title} (${i + 1} of ${jobs.length})` : title;
+    printQueue = printQueue.then(() => printOne(ticket, width, name, style, fit, printWidth)).catch(() => undefined);
+  });
+}
 
-  const doc = iframe.contentWindow?.document;
-  if (!doc) return;
-  doc.open();
-  doc.write(ticketDocument(body, width, title, style));
-  doc.close();
+function printOne(body: string, width: number, title: string, style: string, fit: string, printWidth: number): Promise<void> {
+  return new Promise((resolve) => {
+    const iframe = document.createElement('iframe');
+    // Off-screen but with real width, so the bill can be measured before printing
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = `${width}mm`;
+    iframe.style.height = '10px';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
 
-  const go = () => {
-    try {
-      // Print width: the setting if given (e.g. 68 mm when the sides are cut), else the printer's usual print area
-      const pw = printWidth > 0 ? printWidth : fit === 'printer' ? (width === 58 ? 48 : 72) : 0;
-      if (pw > 0) {
-        const st = doc.createElement('style');
-        st.textContent = `.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }`;
-        doc.head.appendChild(st);
-      }
-      if (fit !== 'printer') {
-        fitPaperToBill(doc, width);
-      }
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } finally {
-      setTimeout(() => iframe.remove(), 1500);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      iframe.remove();
+      resolve();
+      return;
     }
-  };
+    doc.open();
+    doc.write(ticketDocument(body, width, title, style));
+    doc.close();
 
-  // Wait for the logo image (if any) before printing
-  const imgs = Array.from(doc.images);
-  if (imgs.length === 0) {
-    setTimeout(go, 50);
-  } else {
-    let left = imgs.length;
-    const done = () => (--left <= 0 ? go() : null);
-    imgs.forEach((img) => (img.complete ? done() : ((img.onload = done), (img.onerror = done))));
-    setTimeout(() => left > 0 && ((left = 0), go()), 2000);
-  }
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      try {
+        // Print width: the setting if given (e.g. 68 mm when the sides are cut), else the printer's usual print area
+        const pw = printWidth > 0 ? printWidth : fit === 'printer' ? (width === 58 ? 48 : 72) : 0;
+        if (pw > 0) {
+          const st = doc.createElement('style');
+          st.textContent = `.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }`;
+          doc.head.appendChild(st);
+        }
+        if (fit !== 'printer') {
+          fitPaperToBill(doc, width);
+        }
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print(); // waits while the print window is open; returns at once with direct (kiosk) printing
+      } finally {
+        // a short gap so the printer driver takes the jobs in order
+        setTimeout(() => {
+          iframe.remove();
+          resolve();
+        }, 700);
+      }
+    };
+
+    // Wait for the logo image (if any) before printing
+    const imgs = Array.from(doc.images);
+    if (imgs.length === 0) {
+      setTimeout(go, 50);
+    } else {
+      let left = imgs.length;
+      const done = () => (--left <= 0 ? go() : null);
+      imgs.forEach((img) => (img.complete ? done() : ((img.onload = done), (img.onerror = done))));
+      setTimeout(go, 2000);
+    }
+  });
 }
 
 export function printReceipt(
@@ -413,13 +444,14 @@ export function printReceipt(
   printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
-export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean): void {
+/** allStations: a reprint from the print button gives every kitchen's KOT, not only kitchens with new items. */
+export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean, allStations = false): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
-  const body = Array.from({ length: n }, () => kotTicketsHtml(order, settings, duplicate)).join('');
+  const body = Array.from({ length: n }, () => kotTicketsHtml(order, settings, duplicate, allStations)).join('');
   printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
-/** KOT + bill in ONE print job (one dialog), e.g. when an order is paid at the counter. */
+/** KOT(s) + bill, e.g. when an order is paid at the counter (each ticket is its own print job). */
 export function printKotAndReceipt(
   order: RestaurantOrder,
   settings: RestaurantSettings,

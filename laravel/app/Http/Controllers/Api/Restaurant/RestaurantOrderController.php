@@ -475,7 +475,7 @@ class RestaurantOrderController extends RestaurantBaseController
 
         return [
             'payment' => ($optional ? 'nullable' : 'required') . '|array',
-            'payment.method' => 'required_without:payment.parts|nullable|in:' . implode(',', array_unique($methods)),
+            'payment.method' => 'exclude_without:payment|required_without:payment.parts|nullable|in:' . implode(',', array_unique($methods)),
             'payment.reference' => 'nullable|string|max:100',
             'payment.amount_received' => 'nullable|numeric|min:0',
             'payment.customer_id' => 'nullable|integer',

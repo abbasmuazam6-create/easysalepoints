@@ -335,7 +335,7 @@ async function markPrinted(o: RestaurantOrder, type: 'receipt' | 'kot') {
 
 function reprint(o: RestaurantOrder, type: 'receipt' | 'kot') {
   if (!settings.value || !shop.value) return;
-  if (type === 'kot') printKot(o, settings.value, 1, o.kot_print_count > 0);
+  if (type === 'kot') printKot(o, settings.value, 1, o.kot_print_count > 0, true);
   else printReceipt(o, settings.value, shop.value, 1, o.receipt_print_count > 0, logoUrl());
   markPrinted(o, type);
 }

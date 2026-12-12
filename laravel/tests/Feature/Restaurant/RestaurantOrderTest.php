@@ -431,6 +431,24 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertCount(2, $this->getJson('/api/restaurant/kitchen/orders?station=fish-counter&kitchen_status=pending,ready&all_dates=1')->json('data'));
     }
 
+    public function test_unpaid_order_saves_and_running_order_can_be_edited_then_paid(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500);
+
+        // no payment at all: a running order (this failed with "payment.method is required")
+        $o = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'table_label' => 'T1', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])
+            ->assertStatus(201);
+        $this->assertEquals('open', $o->json('data.status'));
+        $id = $o->json('data.id');
+
+        // add an item (no payment), then pay with one method
+        $this->putJson("/api/restaurant/orders/{$id}", ['order_type' => 'dine_in', 'table_label' => 'T1', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]]])->assertOk();
+        $paid = $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => ['method' => 'cash', 'amount_received' => 1000]])->assertOk();
+        $this->assertEquals('paid', $paid->json('data.status'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');
