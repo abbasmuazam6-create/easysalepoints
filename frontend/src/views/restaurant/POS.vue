@@ -296,15 +296,17 @@
 
     <!-- ======================= PAY MODAL ======================= -->
     <div v-if="showPay" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="showPay = false">
-      <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[95vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xl font-bold text-gray-900"><i class="fa-solid fa-cash-register mr-2 text-emerald-600"></i>Receive payment</h3>
-          <button class="w-10 h-10 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 text-xl" title="Close" @click="showPay = false"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <div class="text-center rounded-2xl bg-emerald-50 border-2 border-emerald-100 py-4">
-          <div class="text-sm font-semibold text-emerald-700 uppercase tracking-wide">Amount due</div>
-          <div class="text-5xl font-extrabold text-gray-900 mt-1">{{ fmt(est.total) }}</div>
-          <div class="text-xs text-gray-500 mt-1">{{ cart.filter((l) => Number(l.quantity) > 0).length }} item(s) · final total is confirmed by the server</div>
+      <div class="bg-white rounded-2xl w-full max-w-3xl max-h-[95vh] overflow-y-auto p-5 space-y-4 shadow-xl">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-bold text-gray-900">Receive payment</h3>
+            <div class="text-xs text-gray-500">{{ cart.filter((l) => Number(l.quantity) > 0).length }} item(s) · final total is confirmed by the server</div>
+          </div>
+          <div class="ml-auto text-right">
+            <div class="text-xs text-gray-500">Amount due</div>
+            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(est.total) }}</div>
+          </div>
+          <button class="text-gray-400 hover:text-gray-700 px-2" title="Close" @click="showPay = false"><i class="fa-solid fa-xmark text-lg"></i></button>
         </div>
         <PaymentPanel
           ref="payPanel"
@@ -318,7 +320,7 @@
           @submit="confirmPay"
         />
         <button
-          class="w-full py-4 rounded-xl bg-emerald-600 text-white text-lg font-bold hover:bg-emerald-700 disabled:opacity-40 shadow"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-40"
           :disabled="saving"
           @click="confirmPay"
         >

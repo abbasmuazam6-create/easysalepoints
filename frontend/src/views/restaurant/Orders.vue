@@ -113,12 +113,14 @@
     </AppModal>
 
     <!-- Pay -->
-    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="lg" @update:model-value="payOrder = null">
+    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="xl" @update:model-value="payOrder = null">
       <template v-if="payOrder">
-        <div class="text-center rounded-2xl bg-emerald-50 border-2 border-emerald-100 py-4 mb-4">
-          <div class="text-sm font-semibold text-emerald-700 uppercase tracking-wide">Amount due</div>
-          <div class="text-5xl font-extrabold text-gray-900 mt-1">{{ fmt(payOrder.total) }}</div>
-          <div class="text-xs text-gray-500 mt-1">{{ payOrder.items?.length || 0 }} item(s){{ payOrder.table_label ? ' · ' + payOrder.table_label : '' }}{{ payOrder.customer_name ? ' · ' + payOrder.customer_name : '' }}</div>
+        <div class="flex items-end justify-between gap-3 mb-3 pb-3 border-b border-gray-100">
+          <div class="text-xs text-gray-500">{{ payOrder.items?.length || 0 }} item(s){{ payOrder.table_label ? ' · ' + payOrder.table_label : '' }}{{ payOrder.customer_name ? ' · ' + payOrder.customer_name : '' }}</div>
+          <div class="text-right">
+            <div class="text-xs text-gray-500">Amount due</div>
+            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(payOrder.total) }}</div>
+          </div>
         </div>
         <PaymentPanel
           ref="payPanel"
@@ -133,7 +135,7 @@
         />
       </template>
       <template #footer>
-        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" style="padding: 14px; font-size: 17px" :disabled="busy" @click="confirmPay"><i class="fa-solid fa-check"></i> Confirm &amp; print bill</button>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay"><i class="fa-solid fa-check"></i> Confirm &amp; print bill</button>
       </template>
     </AppModal>
 

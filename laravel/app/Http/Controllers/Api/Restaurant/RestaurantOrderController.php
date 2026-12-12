@@ -794,6 +794,10 @@ class RestaurantOrderController extends RestaurantBaseController
         $cashPart = (float) (collect($parts)->firstWhere('method', 'cash')['amount'] ?? 0);
         $change = 0.0;
         if ($cashPart > 0 && $cashReceived !== null) {
+            // up to Rs 1 short = the till's estimate vs the final total (rounding): take it as exact
+            if ($cashReceived + 0.001 < $cashPart && $cashPart - $cashReceived <= 1.0) {
+                $cashReceived = $cashPart;
+            }
             if ($cashReceived + 0.001 < $cashPart) {
                 throw new \RuntimeException('Cash received is less than the cash part of the bill.');
             }
