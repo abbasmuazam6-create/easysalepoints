@@ -800,33 +800,31 @@ class RestaurantOrderController extends RestaurantBaseController
             $change = round($cashReceived - $cashPart, 2);
         }
 
-        // Customer typed or picked in the pay window: link it to the order (new phone numbers are saved
-        // as a customer), whether or not part of the bill goes on udhaar.
-        $customerId = (int) ($payment['customer_id'] ?? 0);
-        if ($customerId && !Customer::where('shop_id', $order->shop_id)->whereKey($customerId)->exists()) {
-            $customerId = 0;
-        }
-        if (!$customerId && !empty($payment['customer_phone'])) {
-            $linked = $this->customerAndRider($order->shop_id, [
-                'customer_phone' => $payment['customer_phone'],
-                'customer_name' => $payment['customer_name'] ?? $order->customer_name,
-                'customer_address' => $order->customer_address,
-            ]);
-            $customerId = (int) ($linked['customer_id'] ?? 0);
-        }
-        if ($customerId) {
-            $c = Customer::find($customerId);
-            $order->update([
-                'customer_id' => $customerId,
-                'customer_phone' => ($payment['customer_phone'] ?? null) ?: ($order->customer_phone ?: $c?->phone),
-                'customer_name' => ($payment['customer_name'] ?? null) ?: ($order->customer_name ?: $c?->name),
-            ]);
-        }
-
         // Udhaar part goes on the customer's khata
         $creditPart = (float) (collect($parts)->firstWhere('method', self::CREDIT)['amount'] ?? 0);
         $sale = null;
         if ($creditPart > 0) {
+            // customer picked or typed in the pay window: link it (a new phone number is saved as a customer)
+            $customerId = (int) ($payment['customer_id'] ?? 0);
+            if ($customerId && !Customer::where('shop_id', $order->shop_id)->whereKey($customerId)->exists()) {
+                $customerId = 0;
+            }
+            if (!$customerId && !empty($payment['customer_phone'])) {
+                $linked = $this->customerAndRider($order->shop_id, [
+                    'customer_phone' => $payment['customer_phone'],
+                    'customer_name' => $payment['customer_name'] ?? $order->customer_name,
+                    'customer_address' => $order->customer_address,
+                ]);
+                $customerId = (int) ($linked['customer_id'] ?? 0);
+            }
+            if ($customerId) {
+                $c = Customer::find($customerId);
+                $order->update([
+                    'customer_id' => $customerId,
+                    'customer_phone' => ($payment['customer_phone'] ?? null) ?: ($order->customer_phone ?: $c?->phone),
+                    'customer_name' => ($payment['customer_name'] ?? null) ?: ($order->customer_name ?: $c?->name),
+                ]);
+            }
             $sale = $this->applyCredit($order, $customerId, $userId, $creditPart);
         }
 

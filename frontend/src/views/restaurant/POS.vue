@@ -120,8 +120,10 @@
           </select>
         </div>
         <!-- Customer (all order types, optional). A phone number finds the saved customer or saves a new one. -->
-        <CustomerSearchFields :key="customerKey" v-model:phone="customerPhone" v-model:name="customerName" :fmt="fmt" @picked="onCustomerPicked" />
         <div class="grid grid-cols-2 gap-2">
+          <input v-model="customerPhone" placeholder="Customer phone" inputmode="tel" class="px-3 py-2 rounded-lg border border-gray-200 text-sm" @blur="lookupCustomer" />
+          <input v-model="customerName" placeholder="Customer name" class="px-3 py-2 rounded-lg border border-gray-200 text-sm" />
+          <div v-if="customerFound" class="col-span-2 -mt-1 text-[11px] text-emerald-700"><i class="fa-solid fa-user-check"></i> Saved customer: {{ customerFound }}</div>
           <input v-if="orderType === 'delivery'" v-model="customerAddress" placeholder="Delivery address" class="col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm" />
           <select v-if="orderType === 'delivery'" v-model="riderId" class="col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm">
             <option :value="null">{{ riders.length ? 'Select rider' : 'No riders (add staff with type Rider)' }}</option>
@@ -334,7 +336,6 @@ import { useRestaurant } from '@/composables/useRestaurant';
 import { printKot, printKotAndReceipt, printReceipt } from '@/utils/restaurantPrint';
 import AppModal from '@/components/common/AppModal.vue';
 import PaymentPanel from '@/components/restaurant/PaymentPanel.vue';
-import CustomerSearchFields from '@/components/restaurant/CustomerSearchFields.vue';
 import '@/styles/module-pages.css';
 import { useToastStore } from '@/stores/toast';
 
@@ -409,13 +410,27 @@ const customerPhone = ref('');
 const customerAddress = ref('');
 const riderId = ref<number | null>(null);
 const riders = ref<{ id: number; name: string; phone?: string }[]>([]);
+const customerFound = ref('');
 
-/** Customer picked from the search: fill the delivery address (the server links or saves it on save). */
-const customerKey = ref(0); // fresh search box for each new order
-function onCustomerPicked(c: { address?: string | null } | null) {
-  if (c?.address && !customerAddress.value) customerAddress.value = c.address;
+/** Phone typed: fill name/address from the saved customer (the server also links or saves it on save). */
+async function lookupCustomer() {
+  customerFound.value = '';
+  const digits = customerPhone.value.replace(/\D+/g, '');
+  if (digits.length < 7) return;
+  try {
+    const res = await restaurantApi.searchCustomers(digits.slice(-7));
+    const d = res.data?.data;
+    const list: any[] = Array.isArray(d) ? d : d?.data || [];
+    const hit = list.find((c) => String(c.phone || '').replace(/\D+/g, '').slice(-10) === digits.slice(-10));
+    if (hit) {
+      customerFound.value = hit.name;
+      if (!customerName.value) customerName.value = hit.name;
+      if (!customerAddress.value && hit.address) customerAddress.value = hit.address;
+    }
+  } catch {
+    /* lookup is only a convenience */
+  }
 }
-
 async function loadRiders() {
   try {
     riders.value = (await restaurantApi.getRiders()).data.data || [];
@@ -597,7 +612,7 @@ function resetCart() {
   customerName.value = '';
   customerPhone.value = '';
   customerAddress.value = '';
-  customerKey.value++;
+  customerFound.value = '';
   riderId.value = null;
   discount.value = 0;
 
@@ -613,7 +628,7 @@ function loadOrderIntoCart(o: RestaurantOrder) {
   customerPhone.value = o.customer_phone || '';
   customerAddress.value = o.customer_address || '';
   riderId.value = o.rider_id ?? null;
-  customerKey.value++;
+  customerFound.value = '';
   discount.value = Number(o.discount_amount) || 0;
   cart.value = o.items.map((it, i) => {
     const menu = items.value.find((m) => m.id === it.menu_item_id);

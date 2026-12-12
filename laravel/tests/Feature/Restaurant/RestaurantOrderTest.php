@@ -449,7 +449,7 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals('paid', $paid->json('data.status'));
     }
 
-    public function test_pay_window_customer_is_saved_and_searchable(): void
+    public function test_udhaar_customer_is_saved_and_searchable(): void
     {
         $shopId = $this->makeShop('restaurant');
         $this->actAsAdminFor($shopId);
@@ -457,9 +457,9 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $o = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]]])->assertStatus(201);
         $total = (float) $o->json('data.total');
 
-        // split between two methods, no udhaar: a new phone is still saved as a customer and linked
+        // part cash, part udhaar: the new phone is saved as a customer and linked
         $this->postJson('/api/restaurant/orders/' . $o->json('data.id') . '/pay', ['payment' => [
-            'parts' => [['method' => 'cash', 'amount' => $total - 200], ['method' => 'card', 'amount' => 200, 'reference' => 'T1']],
+            'parts' => [['method' => 'cash', 'amount' => $total - 200], ['method' => 'credit', 'amount' => 200]],
             'customer_phone' => '0300-1234567', 'customer_name' => 'Asad Khan',
         ]])->assertOk();
         $customer = \App\Models\Customer::where('shop_id', $shopId)->where('name', 'Asad Khan')->first();
