@@ -1,13 +1,13 @@
 <template>
 <aside
   ref="sidebarRef"
-  class="bg-gradient-to-b from-emerald-600 to-emerald-700 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl shrink-0"
+  class="bg-gradient-to-b from-emerald-800 to-emerald-900 text-white flex flex-col transition-all duration-300 relative z-20 shadow-xl shrink-0"
   :class="collapsed ? 'w-12' : 'w-44'"
   @mouseleave="handleNavLeave"
 >
 
   <!-- Logo -->
-  <div class="flex items-center h-12 px-3 border-b border-emerald-700/40 bg-white">
+  <div class="flex items-center h-12 px-3 border-b border-emerald-800 bg-white">
     <div v-if="!collapsed" class="flex items-center gap-2">
       <img
         v-if="shopLogo && !logoLoading"
@@ -30,7 +30,7 @@
   </div>
 
 <!-- Navigation -->
-<nav class="flex-1 overflow-y-auto py-2 space-y-0.5" :class="collapsed ? 'px-1' : 'px-2'">
+<nav class="flex-1 overflow-y-auto p-0 space-y-0">
   <div
     v-for="(item, index) in filteredMenuItems"
     :key="item?.id || index"
@@ -41,14 +41,13 @@
     <button
       v-if="item"
       @click="handleMenuClick(item)"
-      class="w-full flex items-center gap-3 py-2.5 text-left rounded-lg transition-colors duration-150"
+      class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-150"
       :class="[
-        collapsed ? 'justify-center px-0' : 'px-3',
         item.children?.length && !collapsed && activeParent === item.id
-          ? 'bg-white/10 text-white font-semibold'
+          ? 'bg-black/20 text-emerald-200 font-semibold border-l-[3px] border-transparent'
           : activeParent === item.id || activeTabId === item.id
-            ? 'bg-white/20 text-white font-semibold shadow-sm'
-            : 'text-white/90 hover:bg-white/10 hover:text-white'
+            ? 'bg-white/15 text-white font-semibold border-l-[3px] border-emerald-300'
+            : 'text-emerald-50/90 hover:bg-white/10 hover:text-white border-l-[3px] border-transparent'
       ]"
     >
       <!-- Icon stays at full w-5 scale -->
@@ -63,17 +62,17 @@
       <font-awesome-icon
         v-if="!collapsed && item.children && item.children.length > 0"
         :icon="activeParent === item.id ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"
-        class="text-[10px] text-emerald-100/80 shrink-0"
+        class="text-[10px] text-emerald-300 shrink-0"
       />
     </button>
     <!-- Expanded sidebar: sub-items shown inline under their group -->
-    <div v-if="item && !collapsed && activeParent === item.id && item.children?.length" class="pb-1.5 pt-0.5">
+    <div v-if="item && !collapsed && activeParent === item.id && item.children?.length" class="bg-black/20 pb-1.5">
       <button
         v-for="child in item.children"
         :key="child.id"
         @click="openTab(child)"
-        class="relative w-[calc(100%-1.75rem)] ml-6 flex items-center gap-2 border-l border-white/30 pl-3 pr-2 py-1.5 text-left text-[11px] transition-colors rounded-r-md"
-        :class="activeTabId === child.id ? 'text-white font-semibold bg-white/20 border-l-2 border-white' : 'text-white/80 hover:text-white hover:bg-white/10'"
+        class="relative w-[calc(100%-1.75rem)] ml-6 flex items-center gap-2 border-l border-emerald-500/40 pl-3 pr-2 py-1.5 text-left text-[11px] transition-colors rounded-r-md"
+        :class="activeTabId === child.id ? 'text-white font-semibold bg-emerald-500/25 border-l-2 border-emerald-300' : 'text-emerald-100/75 hover:text-white hover:bg-white/5'"
       >
         <font-awesome-icon :icon="child.icon || 'fa-solid fa-circle'" class="w-3.5 text-center text-[10px] shrink-0" />
         <span class="truncate">{{ child.label }}</span>
@@ -83,21 +82,21 @@
 </nav>
 
   <!-- User Section -->
-  <div class="border-t border-white/15 p-2">
+  <div class="border-t border-white/10 p-2">
     <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors">
-      <div class="w-7 h-7 rounded-full bg-white/25 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
+      <div class="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
         {{ userInitials }}
       </div>
       <div v-if="!collapsed" class="flex-1 min-w-0">
         <p class="text-xs font-medium text-white truncate">{{ authStore.user?.name || 'User' }}</p>
-        <p class="text-[10px] text-emerald-100/80 truncate">{{ authStore.user?.email || '' }}</p>
+        <p class="text-[10px] text-emerald-300 truncate">{{ authStore.user?.email || '' }}</p>
       </div>
     </div>
 
     <div v-if="authStore.isSuperAdmin" class="mt-1">
       <button
         @click="goToAdmin"
-        class="w-full flex items-center gap-3 px-2.5 py-1.5 text-xs text-emerald-50 hover:bg-white/10 hover:text-white rounded-lg transition-colors"
+        class="w-full flex items-center gap-3 px-2.5 py-1.5 text-xs text-emerald-300 hover:bg-emerald-800 hover:text-white rounded-lg transition-colors"
         :class="collapsed ? 'justify-center' : ''"
       >
         <font-awesome-icon icon="fa-solid fa-shield-halved" class="text-xs" />
@@ -107,7 +106,7 @@
 
     <button
       @click="handleLogout"
-      class="w-full mt-0.5 flex items-center gap-3 px-2.5 py-1.5 text-xs text-red-100 hover:bg-red-600/40 hover:text-white rounded-lg transition-colors"
+      class="w-full mt-0.5 flex items-center gap-3 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-900/30 hover:text-red-200 rounded-lg transition-colors"
       :class="collapsed ? 'justify-center' : ''"
     >
       <font-awesome-icon icon="fa-solid fa-sign-out-alt" class="text-xs" />
