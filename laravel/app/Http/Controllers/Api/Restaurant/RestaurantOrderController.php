@@ -65,6 +65,11 @@ class RestaurantOrderController extends RestaurantBaseController
         if ($request->filled('kitchen_status')) {
             $q->whereIn('kitchen_status', explode(',', $request->kitchen_status));
         }
+        // Kitchen screen of one station: orders that have items for it ('main' = items without a station)
+        if ($request->filled('station') && $this->hasStationColumns()) {
+            $st = $request->station;
+            $q->whereHas('items', fn ($w) => $st === 'main' ? $w->whereNull('station') : $w->where('station', $st));
+        }
         if ($request->filled('order_type')) {
             $q->where('order_type', $request->order_type);
         }
@@ -160,6 +165,7 @@ class RestaurantOrderController extends RestaurantBaseController
                 ] + $this->customerAndRider($shop->id, $data));
 
                 $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+                $this->assignStationTokens($order, $settings);
 
                 if (!empty($data['payment'])) {
                     $this->applyPayment($order, $settings, $data['payment'], $request->user()->id);
@@ -226,6 +232,7 @@ class RestaurantOrderController extends RestaurantBaseController
 
                 $locked->items()->delete();
                 $this->writeItemsAndTotals($locked, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+                $this->assignStationTokens($locked, $settings);
 
                 $hasNew = false;
                 foreach ($locked->items()->get() as $line) {
@@ -524,6 +531,43 @@ class RestaurantOrderController extends RestaurantBaseController
         return $out;
     }
 
+    protected function hasStationColumns(): bool
+    {
+        static $has = null;
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('restaurant_order_items', 'station');
+    }
+
+    /** Kitchen station of a menu item: an item listed on a station first, then its category. null = main kitchen. */
+    protected function stationFor(MenuItem $item, array $settings): ?string
+    {
+        $stations = array_filter($settings['kitchen_stations'] ?? [], fn ($s) => !empty($s['active']));
+        foreach ($stations as $st) {
+            if (in_array((int) $item->id, (array) ($st['item_ids'] ?? []), true)) return $st['key'];
+        }
+        foreach ($stations as $st) {
+            if ($item->category_id && in_array((int) $item->category_id, (array) ($st['category_ids'] ?? []), true)) return $st['key'];
+        }
+        return null;
+    }
+
+    /** Give every station on the order its own token (once; add-ons keep the same token). */
+    protected function assignStationTokens(Order $order, array $settings): void
+    {
+        if (!$this->hasStationColumns()) return;
+        $used = $order->items()->whereNotNull('station')->distinct()->pluck('station')->all();
+        $tokens = (array) ($order->station_tokens ?? []);
+        $changed = false;
+        foreach ($used as $key) {
+            if (isset($tokens[$key])) continue;
+            $st = collect($settings['kitchen_stations'] ?? [])->firstWhere('key', $key);
+            if (!$st) continue;
+            $n = TokenService::nextForStation($order->shop_id, $key, (string) ($order->business_date?->toDateString() ?? now()->toDateString()));
+            $tokens[$key] = TokenService::stationLabel($n, $st, $settings);
+            $changed = true;
+        }
+        if ($changed) $order->update(['station_tokens' => $tokens]);
+    }
+
     protected function hasRiderColumns(): bool
     {
         static $has = null;
@@ -638,6 +682,9 @@ class RestaurantOrderController extends RestaurantBaseController
             ];
             if ($this->hasAmountColumn()) {
                 $row['amount_entered'] = $amount; // only after the 2026_12_08 migration has run
+            }
+            if ($this->hasStationColumns()) {
+                $row['station'] = $this->stationFor($item, $settings);
             }
             $order->items()->create($row);
 

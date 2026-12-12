@@ -12,6 +12,11 @@
         <button class="px-3 py-2 rounded-lg text-sm" :class="showReady ? 'bg-white text-gray-900' : 'bg-gray-700 text-gray-200'" @click="showReady = !showReady">
           {{ showReady ? 'Hide ready' : 'Show ready' }}
         </button>
+        <select v-if="stations.length" v-model="station" class="px-3 py-2 rounded-lg bg-gray-700 text-gray-100 text-sm" @change="load">
+          <option value="">All stations</option>
+          <option value="main">{{ settings?.main_kitchen_name || 'Kitchen' }}</option>
+          <option v-for="st in stations" :key="st.key" :value="st.key">{{ st.name }}</option>
+        </select>
         <button class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold" :disabled="loading" @click="load"><i class="fa-solid fa-rotate" :class="{ 'fa-spin': loading }"></i> Refresh</button>
       </div>
     </div>
@@ -28,7 +33,7 @@
         :class="o.kitchen_status === 'ready' ? 'ring-4 ring-green-500' : ageMinutes(o) >= 20 ? 'ring-4 ring-red-500' : ''"
       >
         <div class="px-4 py-2 flex items-center justify-between" :class="o.kitchen_status === 'ready' ? 'bg-green-600 text-white' : 'bg-orange-500 text-white'">
-          <span class="text-2xl font-black">#{{ o.token_label }}
+          <span class="text-2xl font-black">#{{ tokenFor(o) }}
             <span v-if="(o.kitchen_round || 1) > 1" class="ml-1 align-middle text-xs font-bold bg-white text-orange-600 rounded px-1.5 py-0.5">ADD-ON</span>
           </span>
           <span class="text-right text-xs">
@@ -37,7 +42,7 @@
           </span>
         </div>
         <div class="p-4 flex-1 space-y-1">
-          <template v-for="it in o.items" :key="it.id">
+          <template v-for="it in itemsFor(o)" :key="it.id">
             <div v-if="newQty(it) > 0" class="text-base rounded px-1" :class="(o.kitchen_round || 1) > 1 ? 'bg-yellow-100' : ''">
               <span class="font-black mr-2">{{ qty(newQty(it)) }}×</span>
               <span class="font-semibold">{{ it.name }}</span>
@@ -95,11 +100,17 @@ const pending = computed(() => orders.value.filter((o) => o.kitchen_status === '
 const ready = computed(() => orders.value.filter((o) => o.kitchen_status === 'ready'));
 const visible = computed(() => (showReady.value ? [...pending.value, ...ready.value] : pending.value));
 
+// Kitchen stations: filter to one station; its items and its own token
+const station = ref('');
+const stations = computed(() => (settings.value?.kitchen_stations || []).filter((s) => s.active));
+const itemsFor = (o: RestaurantOrder) => (!station.value ? o.items : o.items.filter((it) => (station.value === 'main' ? !it.station : it.station === station.value)));
+const tokenFor = (o: RestaurantOrder) => (station.value && station.value !== 'main' ? o.station_tokens?.[station.value] || o.token_label : o.token_label);
+
 const loading = ref(false);
 async function load() {
   loading.value = true;
   try {
-    const res = await restaurantApi.getKitchenOrders({ kitchen_status: 'pending,ready', status: 'open,paid', all_dates: 1, sort: 'asc' });
+    const res = await restaurantApi.getKitchenOrders({ kitchen_status: 'pending,ready', status: 'open,paid', all_dates: 1, sort: 'asc', station: station.value || undefined });
     orders.value = res.data.data;
   } catch (e) {
     showToast(apiError(e, 'Could not load kitchen orders'), 'error');

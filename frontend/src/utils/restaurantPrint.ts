@@ -139,6 +139,16 @@ function paymentBlock(order: RestaurantOrder, settings: RestaurantSettings, cur:
   return html;
 }
 
+/** "Fish counter F-012" etc. on the bill, so the customer can collect from each station. */
+function stationTokensLine(order: RestaurantOrder, settings: RestaurantSettings): string {
+  const tokens = (order as any).station_tokens || {};
+  const list = Object.entries(tokens).map(([k, t]) => {
+    const name = (settings.kitchen_stations || []).find((s) => s.key === k)?.name || k;
+    return `${esc(name)} <b>${esc(String(t))}</b>`;
+  });
+  return list.length ? `<tr><td class="k">Also collect</td><td class="v">${list.join('<br>')}</td></tr>` : '';
+}
+
 function receiptHtml(
   order: RestaurantOrder,
   settings: RestaurantSettings,
@@ -188,6 +198,7 @@ function receiptHtml(
 
     <table class="meta">
       ${meta('Bill no.', esc(order.order_no))}
+      ${stationTokensLine(order, settings)}
       ${meta('Date', `${fmtDate(created)} · ${fmtTime(created)}`)}
       ${meta('Cashier', esc(order.paid_by_user?.name || order.user?.name || ''))}
       ${meta('Customer', esc(order.customer_name || ''))}
@@ -225,11 +236,14 @@ function receiptHtml(
   </div>`;
 }
 
-function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { duplicate: boolean }): string {
+interface KotStation { key: string; name: string; token: string; other?: boolean }
+
+function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { duplicate: boolean; station?: KotStation | null; items?: RestaurantOrder['items'] }): string {
   const lang = settings.receipt_language === 'en' ? 'en' : 'both';
   const round = Number(order.kitchen_round || 1);
+  const st = opts.station || null;
   let fresh = 0;
-  const lines = order.items
+  const lines = (opts.items || order.items)
     .map((it) => {
       const done = Math.min(Number(it.done_quantity || 0), Number(it.quantity));
       const left = Math.round((Number(it.quantity) - done) * 1000) / 1000;
@@ -251,15 +265,16 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
   const now = new Date();
 
   return `<div class="ticket">
-    <div class="band big">Kitchen order</div>
+    <div class="band big">${st ? esc(st.name) : 'Kitchen order'}</div>
     ${round > 1 ? `<div class="stamp">ADD-ON #${round - 1} · MAKE NEW ITEMS ONLY</div>` : ''}
     ${opts.duplicate ? '<div class="stamp">REPRINT</div>' : ''}
 
     <div class="tokenbox">
-      <div><div class="t-l">Token</div><div class="t-v">${esc(order.token_label)}</div></div>
+      <div><div class="t-l">Token</div><div class="t-v">${esc(st ? st.token : order.token_label)}</div></div>
       <div class="t-type">${typeText(order)}${order.table_label ? `<br>${esc(order.table_label)}` : ''}</div>
     </div>
     <table class="meta">
+      ${st && st.token !== order.token_label ? `<tr><td class="k">Bill token</td><td class="v">${esc(order.token_label)}</td></tr>` : ''}
       <tr><td class="k">Time</td><td class="v">${fmtTime(now)} · ${fmtDate(now)}</td></tr>
       <tr><td class="k">Order</td><td class="v">${esc(order.order_no)}</td></tr>
       ${order.user?.name ? `<tr><td class="k">By</td><td class="v">${esc(order.user.name)}</td></tr>` : ''}
@@ -271,6 +286,37 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
     ${order.notes ? `<div class="k-notes">NOTE: ${esc(order.notes)}</div>` : ''}
     <div class="c b" style="margin-top:4px">Total to make: ${qty(fresh)}</div>
   </div>`;
+}
+
+/**
+ * One KOT per kitchen station (main kitchen first), each with its own token and only its items.
+ * On an add-on, stations with nothing new are skipped. Without stations: one KOT as before.
+ */
+export function kotTicketsHtml(order: RestaurantOrder, settings: RestaurantSettings, duplicate: boolean): string {
+  const stations = (settings.kitchen_stations || []);
+  const groups = new Map<string, RestaurantOrder['items']>();
+  for (const it of order.items) {
+    const key = (it as any).station || 'main';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(it);
+  }
+  if (!stations.length) return kotHtml(order, settings, { duplicate });
+  const tokens = (order as any).station_tokens || {};
+  const ordered = ['main', ...stations.map((s) => s.key)].filter((k) => groups.has(k));
+  for (const k of groups.keys()) if (!ordered.includes(k)) ordered.push(k);
+  const multi = ordered.length > 1 || ordered[0] !== 'main';
+  const toMake = (items: RestaurantOrder['items']) => items.some((it) => Number(it.quantity) - Math.min(Number(it.done_quantity || 0), Number(it.quantity)) > 0.0005);
+  let keys = Number(order.kitchen_round || 1) > 1 ? ordered.filter((k) => toMake(groups.get(k)!)) : ordered;
+  if (!keys.length) keys = ordered; // reprint of a finished order: print all
+  return keys
+    .map((k) => {
+      const def = stations.find((s) => s.key === k);
+      const station: KotStation | null = multi
+        ? { key: k, name: k === 'main' ? settings.main_kitchen_name || 'Kitchen' : def?.name || k, token: k === 'main' ? order.token_label : tokens[k] || order.token_label }
+        : null;
+      return kotHtml(order, settings, { duplicate, station, items: groups.get(k)! });
+    })
+    .join('');
 }
 
 /**
@@ -369,7 +415,7 @@ export function printReceipt(
 
 export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
-  const body = Array.from({ length: n }, () => kotHtml(order, settings, { duplicate })).join('');
+  const body = Array.from({ length: n }, () => kotTicketsHtml(order, settings, duplicate)).join('');
   printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
 }
 
@@ -385,7 +431,7 @@ export function printKotAndReceipt(
   const k = Math.max(0, Math.min(3, Math.round(kotCopies || 0)));
   const r = Math.max(0, Math.min(3, Math.round(receiptCopies || 0)));
   const parts = [
-    ...Array.from({ length: k }, () => kotHtml(order, settings, { duplicate: false })),
+    ...Array.from({ length: k }, () => kotTicketsHtml(order, settings, false)),
     ...Array.from({ length: r }, (_, i) =>
       receiptHtml(order, settings, shop, { duplicate: false, copyNo: i + 1, copies: r, logoUrl })
     ),

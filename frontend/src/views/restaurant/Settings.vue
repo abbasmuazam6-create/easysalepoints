@@ -52,6 +52,41 @@
             </span>
           </label>
         </div>
+        <!-- Kitchen stations: separate KOT and token for e.g. the fish counter -->
+        <div class="mp-card mp-card-pad" style="grid-column: 1 / -1">
+          <div class="mp-card-title" style="justify-content: space-between">
+            <span>Kitchen stations (separate KOT &amp; token)</span>
+            <button class="mp-btn mp-btn-light" @click="addStation"><i class="fa-solid fa-plus"></i> Add station</button>
+          </div>
+          <p class="mp-muted" style="margin: 0 0 10px">
+            Items of a station print on <b>their own KOT with their own token</b> (e.g. Fish counter F-001). Everything else goes to the main kitchen.
+            The bill lists every token.
+          </p>
+          <div class="mp-field" style="max-width: 320px"><label class="mp-label">Main kitchen name</label><input v-model="form.main_kitchen_name" class="mp-input" placeholder="Kitchen" /></div>
+          <div v-for="(st, i) in form.kitchen_stations || []" :key="i" class="station">
+            <div class="station-head">
+              <input v-model="st.name" class="mp-input" placeholder="Station name, e.g. Fish counter" style="flex: 1" />
+              <input v-model="st.token_prefix" class="mp-input" placeholder="Token letter" maxlength="4" style="width: 110px" title="Token letter, e.g. F gives F-001" />
+              <label class="mp-muted" style="white-space: nowrap"><input v-model="st.active" type="checkbox" /> Active</label>
+              <button class="mp-btn mp-btn-ghost" title="Remove station" @click="form.kitchen_stations!.splice(i, 1)"><i class="fa-solid fa-trash"></i></button>
+            </div>
+            <div class="mp-label" style="margin-top: 8px">Categories (all their items)</div>
+            <div class="chips">
+              <button v-for="c in menuCategories" :key="c.id" type="button" class="chip" :class="{ on: st.category_ids.includes(c.id) }" @click="toggleId(st.category_ids, c.id)">{{ c.name }}</button>
+              <span v-if="!menuCategories.length" class="mp-muted">No categories yet</span>
+            </div>
+            <div class="mp-label" style="margin-top: 8px">Single items</div>
+            <div class="chips">
+              <span v-for="id in st.item_ids" :key="id" class="chip on">{{ itemName(id) }} <button type="button" @click="toggleId(st.item_ids, id)">×</button></span>
+              <select class="mp-select" style="width: 220px" @change="addItem(st, $event)">
+                <option value="">+ Add item…</option>
+                <option v-for="it in menuItems" :key="it.id" :value="it.id" :disabled="st.item_ids.includes(it.id)">{{ it.name }}</option>
+              </select>
+            </div>
+          </div>
+          <p v-if="!(form.kitchen_stations || []).length" class="mp-muted">No extra stations. Click “Add station” to create one (e.g. Fish counter).</p>
+        </div>
+
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Order types</div>
           <div v-for="t in form.order_types" :key="t.key" class="mp-toolbar" style="margin-bottom: 6px">
@@ -266,6 +301,37 @@ async function save() {
 }
 
 const previewKind = ref<'bill' | 'kot'>('bill');
+
+// Kitchen stations
+const menuCategories = ref<{ id: number; name: string }[]>([]);
+const menuItems = ref<{ id: number; name: string }[]>([]);
+const itemName = (id: number) => menuItems.value.find((m) => m.id === id)?.name || '#' + id;
+function toggleId(list: number[], id: number) {
+  const i = list.indexOf(id);
+  if (i >= 0) list.splice(i, 1);
+  else list.push(id);
+}
+function addItem(st: { item_ids: number[] }, e: Event) {
+  const el = e.target as HTMLSelectElement;
+  const id = Number(el.value);
+  if (id && !st.item_ids.includes(id)) st.item_ids.push(id);
+  el.value = '';
+}
+function addStation() {
+  if (!form.value) return;
+  if (!form.value.kitchen_stations) form.value.kitchen_stations = [];
+  form.value.kitchen_stations.push({ key: '', name: '', token_prefix: '', category_ids: [], item_ids: [], active: true });
+}
+async function loadMenuForStations() {
+  try {
+    const [c, i] = await Promise.all([restaurantApi.getCategories(), restaurantApi.getItems({ per_page: 1000 })]);
+    const cd = c.data?.data; const id = i.data?.data;
+    menuCategories.value = (Array.isArray(cd) ? cd : cd?.data || []).map((x: any) => ({ id: x.id, name: x.name }));
+    menuItems.value = (Array.isArray(id) ? id : id?.data || []).map((x: any) => ({ id: x.id, name: x.name }));
+  } catch {
+    /* the editor still works with what is saved */
+  }
+}
 // Narrower print width when the printer cuts the sides of the bill
 const printWidths = [72, 70, 68, 66, 64, 60, 56, 52, 48, 46];
 const designs = [
@@ -285,6 +351,7 @@ function testPrint() {
 }
 
 onMounted(async () => {
+  loadMenuForStations();
   try {
     await loadSettings(true);
     fillForm();
@@ -299,6 +366,12 @@ onMounted(async () => {
 .chip button { border: none; background: transparent; color: #9ca3af; cursor: pointer; font-size: 10px; padding: 0 4px; }
 .chip button:hover { color: #dc2626; }
 
+.station { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+.station-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { padding: 3px 10px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 12px; background: #fff; cursor: pointer; }
+.chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+.chip button { margin-left: 4px; color: #6b7280; }
 .flow-switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13px; }
 .flow-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: #059669; }
 .design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }

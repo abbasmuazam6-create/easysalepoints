@@ -396,6 +396,41 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(0, (float) DB::table('customers')->where('id', $customer->id)->value('balance'));
     }
 
+    public function test_kitchen_station_gets_own_token_and_items(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $fish = $this->makeMenuItem($shopId, 1200);
+        $rice = $this->makeMenuItem($shopId, 300);
+        $this->putJson('/api/restaurant/settings', ['kitchen_stations' => [
+            ['name' => 'Fish counter', 'token_prefix' => 'F', 'item_ids' => [$fish], 'category_ids' => []],
+        ]])->assertOk();
+
+        $o1 = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [
+            ['menu_item_id' => $fish, 'quantity' => 1], ['menu_item_id' => $rice, 'quantity' => 2],
+        ]])->assertStatus(201);
+        $items = collect($o1->json('data.items'))->keyBy('menu_item_id');
+        $this->assertEquals('fish-counter', $items[$fish]['station']);
+        $this->assertNull($items[$rice]['station']);
+        $this->assertEquals('F-001', $o1->json('data.station_tokens.fish-counter'));
+
+        // next fish order gets the next fish token; rice-only orders get none
+        $o2 = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $fish, 'quantity' => 1]]])->assertStatus(201);
+        $this->assertEquals('F-002', $o2->json('data.station_tokens.fish-counter'));
+        $o3 = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $rice, 'quantity' => 1]]])->assertStatus(201);
+        $this->assertEmpty($o3->json('data.station_tokens'));
+
+        // add-on keeps the same fish token
+        $id = $o1->json('data.id');
+        $u = $this->putJson("/api/restaurant/orders/{$id}", ['order_type' => 'dine_in', 'items' => [
+            ['menu_item_id' => $fish, 'quantity' => 2], ['menu_item_id' => $rice, 'quantity' => 2],
+        ]])->assertOk();
+        $this->assertEquals('F-001', $u->json('data.station_tokens.fish-counter'));
+
+        // kitchen screen of the fish counter
+        $this->assertCount(2, $this->getJson('/api/restaurant/kitchen/orders?station=fish-counter&kitchen_status=pending,ready&all_dates=1')->json('data'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

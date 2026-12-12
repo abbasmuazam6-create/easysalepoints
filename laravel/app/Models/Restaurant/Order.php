@@ -21,6 +21,7 @@ class Order extends Model
         'business_date' => 'date:Y-m-d',
         'token_no' => 'integer',
         'kitchen_round' => 'integer',
+        'station_tokens' => 'array',
         'subtotal' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'service_charge_percent' => 'decimal:2',

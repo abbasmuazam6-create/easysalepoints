@@ -69,6 +69,11 @@ class RestaurantSettings
             'show_logo_on_receipt' => true,
             'show_duplicate_on_reprint' => true, // print "DUPLICATE COPY" on reprinted bills
             'kitchen_flow' => true,          // false = busy counter: KOT and bill print, orders are saved as ready + served
+            // Extra kitchen stations with their own KOT and token series, e.g.
+            // [{"key":"fish","name":"Fish counter","token_prefix":"F","category_ids":[3],"item_ids":[12],"active":true}]
+            // Items not assigned to a station go to the main kitchen.
+            'main_kitchen_name' => 'Kitchen',
+            'kitchen_stations' => [],
             'payment_qr_text' => '',         // e.g. "Raast ID: 03xx..." printed on bill
         ];
     }
@@ -139,6 +144,23 @@ class RestaurantSettings
         }
         if (isset($out['receipt_language']) && !in_array($out['receipt_language'], ['en', 'ur', 'both'], true)) {
             $out['receipt_language'] = 'en';
+        }
+        if (isset($out['kitchen_stations'])) {
+            $seen = [];
+            $out['kitchen_stations'] = array_values(array_filter(array_map(function ($st) use (&$seen) {
+                if (!is_array($st) || trim((string) ($st['name'] ?? '')) === '') return null;
+                $key = \Illuminate\Support\Str::slug((string) ($st['key'] ?? '') ?: (string) $st['name']) ?: 'station';
+                while (isset($seen[$key]) || $key === 'main') $key .= '-2';
+                $seen[$key] = true;
+                return [
+                    'key' => mb_substr($key, 0, 40),
+                    'name' => mb_substr(trim((string) $st['name']), 0, 60),
+                    'token_prefix' => mb_substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($st['token_prefix'] ?? '')), 0, 4),
+                    'category_ids' => array_values(array_unique(array_map('intval', (array) ($st['category_ids'] ?? [])))),
+                    'item_ids' => array_values(array_unique(array_map('intval', (array) ($st['item_ids'] ?? [])))),
+                    'active' => !isset($st['active']) || filter_var($st['active'], FILTER_VALIDATE_BOOLEAN),
+                ];
+            }, $out['kitchen_stations'])));
         }
         if (isset($out['tables'])) {
             $out['tables'] = array_values(array_filter(array_map(fn ($t) => mb_substr(trim((string) $t), 0, 50), $out['tables'])));

@@ -10,6 +10,16 @@ export interface RestaurantOption {
   requires_reference?: boolean;
 }
 
+/** Extra kitchen station with its own KOT and token series (e.g. Fish counter, token F-001). */
+export interface KitchenStation {
+  key: string;
+  name: string;
+  token_prefix: string;
+  category_ids: number[];
+  item_ids: number[];
+  active: boolean;
+}
+
 export interface RestaurantSettings {
   token_prefix: string;
   token_digits: number;
@@ -37,6 +47,8 @@ export interface RestaurantSettings {
   show_logo_on_receipt: boolean;
   show_duplicate_on_reprint?: boolean;
   kitchen_flow?: boolean;
+  main_kitchen_name?: string;
+  kitchen_stations?: KitchenStation[];
   payment_qr_text: string;
   allow_credit: boolean;
   deduct_stock_on_sale: boolean;
@@ -90,6 +102,7 @@ export interface OrderItem {
   done_quantity?: number | string;
   line_total: number | string;
   amount_entered?: number | string | null; // set when sold by amount (e.g. Rs 200 worth)
+  station?: string | null; // kitchen station key; null = main kitchen
   notes?: string | null;
 }
 
@@ -107,6 +120,7 @@ export interface RestaurantOrder {
   rider_id?: number | null;
   rider_name?: string | null;
   payments?: OrderPaymentLine[];
+  station_tokens?: Record<string, string> | null;
   deleted_at?: string | null;
   delete_reason?: string | null;
   deleted_by_name?: string | null;
