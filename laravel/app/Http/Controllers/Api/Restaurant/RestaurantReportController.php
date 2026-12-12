@@ -44,6 +44,26 @@ class RestaurantReportController extends RestaurantBaseController
         }
     }
 
+    /**
+     * Money received per payment method on paid bills in a period, from the payment lines
+     * (split bills count each part under its own method; udhaar = 'credit').
+     */
+    protected function paymentsByMethod(int $shopId, string $from, string $to)
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('restaurant_order_payments')) {
+            return Order::where('shop_id', $shopId)->where('status', 'paid')
+                ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)
+                ->select('payment_method', DB::raw('COUNT(*) as orders'), DB::raw('SUM(total) as amount'))
+                ->groupBy('payment_method')->orderByDesc('amount')->get();
+        }
+        return DB::table('restaurant_order_payments as p')
+            ->join('restaurant_orders as o', 'o.id', '=', 'p.order_id')
+            ->where('o.shop_id', $shopId)->where('o.status', 'paid')->whereNull('o.deleted_at')
+            ->whereDate('o.business_date', '>=', $from)->whereDate('o.business_date', '<=', $to)
+            ->select('p.method as payment_method', DB::raw('COUNT(DISTINCT p.order_id) as orders'), DB::raw('SUM(p.amount) as amount'))
+            ->groupBy('p.method')->orderByDesc('amount')->get();
+    }
+
     /** All summary figures for a period (used by the Reports page and the Business report). */
     protected function summaryData(\App\Models\Shop $shop, string $from, string $to): array
     {
@@ -66,18 +86,26 @@ class RestaurantReportController extends RestaurantBaseController
             COALESCE(SUM(cost_total),0) as food_cost
         ')->first();
 
-        $byPayment = (clone $paid)->select('payment_method', DB::raw('COUNT(*) as orders'), DB::raw('SUM(total) as amount'))
-            ->groupBy('payment_method')->orderByDesc('amount')->get();
+        $byPayment = $this->paymentsByMethod($shop->id, $from, $to);
 
         $byType = (clone $paid)->select('order_type', DB::raw('COUNT(*) as orders'), DB::raw('SUM(total) as amount'))
             ->groupBy('order_type')->orderByDesc('amount')->get();
 
-        // Deliveries per rider (staff of type Rider), paid delivery orders only
-        $byRider = \Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'rider_id')
-            ? (clone $paid)->where('restaurant_orders.order_type', 'delivery')
-                ->selectRaw("COALESCE(restaurant_orders.rider_name, 'No rider') as rider, COUNT(*) as orders, SUM(restaurant_orders.total) as amount, SUM(CASE WHEN restaurant_orders.payment_method = 'cash' THEN restaurant_orders.total ELSE 0 END) as cash")
-                ->groupBy('restaurant_orders.rider_name')->orderByDesc('amount')->get()
-            : collect();
+        // Deliveries per rider (staff of type Rider), paid delivery orders only; cash = cash part of each bill
+        $byRider = collect();
+        if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'rider_id')) {
+            $q = (clone $paid)->where('restaurant_orders.order_type', 'delivery');
+            if (\Illuminate\Support\Facades\Schema::hasTable('restaurant_order_payments')) {
+                $cashPerOrder = DB::table('restaurant_order_payments')->where('method', 'cash')
+                    ->select('order_id', DB::raw('SUM(amount) as cash'))->groupBy('order_id');
+                $q->leftJoinSub($cashPerOrder, 'pc', 'pc.order_id', '=', 'restaurant_orders.id');
+                $cashSql = 'COALESCE(SUM(pc.cash),0)';
+            } else {
+                $cashSql = "SUM(CASE WHEN restaurant_orders.payment_method = 'cash' THEN restaurant_orders.total ELSE 0 END)";
+            }
+            $byRider = $q->selectRaw("COALESCE(restaurant_orders.rider_name, 'No rider') as rider, COUNT(*) as orders, SUM(restaurant_orders.total) as amount, {$cashSql} as cash")
+                ->groupBy('restaurant_orders.rider_name')->orderByDesc('amount')->get();
+        }
 
         $byCashier = (clone $paid)->leftJoin('users', 'users.id', '=', 'restaurant_orders.paid_by')
             ->select('users.name as cashier', DB::raw('COUNT(*) as orders'), DB::raw('SUM(restaurant_orders.total) as amount'), DB::raw('SUM(restaurant_orders.discount_amount) as discounts'))
@@ -231,7 +259,7 @@ class RestaurantReportController extends RestaurantBaseController
         // Today by hour
         $byHour = $paidOn($today, $today)->selectRaw('HOUR(created_at) h, SUM(total) s')->groupBy(DB::raw('HOUR(created_at)'))->pluck('s', 'h');
 
-        $byMethod = $paidOn($today, $today)->select('payment_method', DB::raw('SUM(total) as amount'), DB::raw('COUNT(*) as orders'))->groupBy('payment_method')->get();
+        $byMethod = $this->paymentsByMethod($shop->id, $today, $today);
         $byType = $paidOn($today, $today)->select('order_type', DB::raw('SUM(total) as amount'), DB::raw('COUNT(*) as orders'))->groupBy('order_type')->get();
 
         $topItems = DB::table('restaurant_order_items as i')->join('restaurant_orders as o', 'o.id', '=', 'i.order_id')
@@ -294,8 +322,8 @@ class RestaurantReportController extends RestaurantBaseController
     // =====================================================================
     protected function drawer(int $shopId, string $from, string $to): array
     {
-        $cashSales = (float) Order::where('shop_id', $shopId)->where('status', 'paid')->where('payment_method', 'cash')
-            ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->sum('total');
+        // Cash part of every paid bill (a split bill counts only its cash part)
+        $cashSales = (float) ($this->paymentsByMethod($shopId, $from, $to)->firstWhere('payment_method', 'cash')->amount ?? 0);
 
         $saleIds = Order::where('shop_id', $shopId)->whereNotNull('sale_id')->pluck('sale_id');
         $udhaarCash = $saleIds->isEmpty() ? 0.0 : (float) DB::table('payments')->where('shop_id', $shopId)
@@ -359,8 +387,7 @@ class RestaurantReportController extends RestaurantBaseController
 
         // ---- Udhaar (customer khata from restaurant bills)
         $creditOrders = Order::where('shop_id', $sid)->whereNotNull('sale_id');
-        $udhaarGiven = (float) (clone $creditOrders)->where('status', 'paid')
-            ->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->sum('total');
+        $udhaarGiven = (float) ($this->paymentsByMethod($sid, $from, $to)->firstWhere('payment_method', 'credit')->amount ?? 0);
         $saleIds = (clone $creditOrders)->pluck('sale_id');
         $udhaarCollected = $saleIds->isEmpty() ? 0.0 : (float) DB::table('payments')->where('shop_id', $sid)
             ->where('payable_type', \App\Models\Sale::class)->whereIn('payable_id', $saleIds)

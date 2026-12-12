@@ -105,7 +105,12 @@ class DashboardController extends Controller
             ->select('shop_id', \Illuminate\Support\Facades\DB::raw('COUNT(*) as users'), \Illuminate\Support\Facades\DB::raw('SUM(is_active = 1) as active_users'))
             ->groupBy('shop_id')->get()->keyBy('shop_id');
 
+        // Restaurant udhaar is mirrored as a sales row (khata); count restaurant bills once, from restaurant_orders
+        $mirrorIds = $hasRestaurant
+            ? \Illuminate\Support\Facades\DB::table('restaurant_orders')->whereNotNull('sale_id')->pluck('sale_id')
+            : collect();
         $sales = \Illuminate\Support\Facades\DB::table('sales')->whereNull('deleted_at')->whereDate('created_at', $today)
+            ->when($mirrorIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $mirrorIds))
             ->select('shop_id', \Illuminate\Support\Facades\DB::raw('COUNT(*) as bills'), \Illuminate\Support\Facades\DB::raw('SUM(total) as total'))
             ->groupBy('shop_id')->get()->keyBy('shop_id');
         $lastSale = \Illuminate\Support\Facades\DB::table('sales')->whereNull('deleted_at')
@@ -115,7 +120,7 @@ class DashboardController extends Controller
         $lastOrder = collect();
         if ($hasRestaurant) {
             $orders = \Illuminate\Support\Facades\DB::table('restaurant_orders')->whereNull('deleted_at')->where('status', 'paid')
-                ->whereDate('business_date', $today)->whereNull('sale_id')
+                ->whereDate('business_date', $today)
                 ->select('shop_id', \Illuminate\Support\Facades\DB::raw('COUNT(*) as bills'), \Illuminate\Support\Facades\DB::raw('SUM(total) as total'))
                 ->groupBy('shop_id')->get()->keyBy('shop_id');
             $lastOrder = \Illuminate\Support\Facades\DB::table('restaurant_orders')->whereNull('deleted_at')

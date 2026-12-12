@@ -306,71 +306,19 @@
           <div class="text-3xl font-extrabold text-gray-900">{{ fmt(est.total) }}</div>
           <div class="text-[11px] text-gray-400">Final total is confirmed by the server</div>
         </div>
-        <div class="grid grid-cols-3 gap-2">
-          <button
-            v-for="m in paymentMethods"
-            :key="m.key"
-            class="py-2 rounded-lg border text-sm font-medium"
-            :class="payMethod === m.key ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-gray-200 hover:bg-gray-50'"
-            @click="payMethod = m.key"
-          >{{ m.label }}</button>
-          <button
-            v-if="settings?.allow_credit"
-            class="py-2 rounded-lg border text-sm font-medium"
-            :class="payMethod === CREDIT_METHOD ? 'border-amber-600 bg-amber-50 text-amber-800' : 'border-gray-200 hover:bg-gray-50'"
-            @click="payMethod = CREDIT_METHOD"
-          >Udhaar</button>
-        </div>
-
-        <!-- Udhaar: pick or add the customer whose khata gets this bill -->
-        <div v-if="payMethod === CREDIT_METHOD" class="space-y-2">
-          <div v-if="creditCustomer" class="flex items-center justify-between p-2 rounded-lg bg-amber-50 border border-amber-200">
-            <div>
-              <div class="font-semibold text-sm">{{ creditCustomer.name }}</div>
-              <div class="text-xs text-gray-600">{{ creditCustomer.phone || 'No phone' }} · Current khata {{ fmt(creditCustomer.balance) }}</div>
-            </div>
-            <button class="text-xs text-gray-500 hover:text-red-600" @click="creditCustomer = null">Change</button>
-          </div>
-          <template v-else>
-            <input v-model="customerQuery" placeholder="Search customer by name or phone" class="w-full px-3 py-2 border border-gray-200 rounded-lg" @input="searchCustomers" />
-            <div v-if="customerResults.length" class="max-h-40 overflow-y-auto border border-gray-100 rounded-lg divide-y">
-              <button v-for="c in customerResults" :key="c.id" class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50" @click="creditCustomer = c">
-                {{ c.name }} <span class="text-gray-400">{{ c.phone }}</span>
-              </button>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <input v-model="newCustomerName" placeholder="New customer name" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" />
-              <input v-model="newCustomerPhone" placeholder="Phone" class="px-3 py-2 border border-gray-200 rounded-lg text-sm" />
-            </div>
-            <button class="w-full py-2 rounded-lg border border-gray-200 text-sm hover:bg-gray-50 disabled:opacity-40" :disabled="!newCustomerName.trim() || saving" @click="addCustomer">
-              <i class="fa-solid fa-user-plus mr-1"></i>Add customer
-            </button>
-          </template>
-          <p class="text-xs text-gray-500">The full bill goes on the customer's khata. Payments are received later in Customers › Receipts.</p>
-        </div>
-
-        <div v-if="payMethod === 'cash'" class="space-y-2">
-          <label class="text-sm text-gray-600">Cash received</label>
-          <input v-model.number="amountReceived" type="number" min="0" class="w-full text-2xl font-bold px-3 py-2 border border-gray-200 rounded-lg" @focus="($event.target as HTMLInputElement).select()" />
-          <div class="flex gap-2 flex-wrap">
-            <button v-for="q in quickCash" :key="q" class="px-3 py-1 text-xs rounded-full bg-gray-100 hover:bg-gray-200" @click="amountReceived = q">{{ fmt(q) }}</button>
-          </div>
-          <div class="flex justify-between text-sm" :class="changeDue < 0 ? 'text-red-600' : 'text-green-700'">
-            <span>{{ changeDue < 0 ? 'Short by' : 'Change to return' }}</span>
-            <span class="font-bold">{{ fmt(Math.abs(changeDue)) }}</span>
-          </div>
-        </div>
-        <div v-else-if="payMethod !== CREDIT_METHOD" class="space-y-1">
-          <label class="text-sm text-gray-600">
-            Transaction reference
-            <span v-if="selectedMethod?.requires_reference" class="text-red-600">*</span>
-          </label>
-          <input v-model="payReference" placeholder="e.g. TID from Easypaisa / JazzCash SMS" class="w-full px-3 py-2 border border-gray-200 rounded-lg" />
-          <p class="text-xs text-gray-400">Check the merchant phone / SoundBox, then confirm.</p>
-        </div>
+        <PaymentPanel
+          ref="payPanel"
+          :key="payKey"
+          :total="est.total"
+          :methods="paymentMethods"
+          :allow-credit="!!settings?.allow_credit"
+          :fmt="fmt"
+          :customer-phone="customerPhone"
+          :customer-name="customerName"
+        />
         <button
           class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-40"
-          :disabled="saving || (payMethod === 'cash' && changeDue < 0) || (payMethod === CREDIT_METHOD && !creditCustomer)"
+          :disabled="saving"
           @click="confirmPay"
         >
           <i class="fa-solid fa-check mr-1"></i>Confirm & Print
@@ -382,11 +330,12 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS, CREDIT_METHOD } from '@/api/restaurant';
+import { restaurantApi, mediaUrl, money, apiError, ORDER_TYPE_LABELS, CREDIT_METHOD, paymentSummary } from '@/api/restaurant';
 import type { MenuCategory, MenuItem, RestaurantOrder, OrderPayload } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { printKot, printKotAndReceipt, printReceipt } from '@/utils/restaurantPrint';
 import AppModal from '@/components/common/AppModal.vue';
+import PaymentPanel from '@/components/restaurant/PaymentPanel.vue';
 import '@/styles/module-pages.css';
 import { useToastStore } from '@/stores/toast';
 
@@ -496,17 +445,8 @@ const saving = ref(false);
 
 // Pay
 const showPay = ref(false);
-const payMethod = ref('cash');
-const payReference = ref('');
-const amountReceived = ref<number>(0);
-
-// Udhaar (khata)
-const creditCustomer = ref<any | null>(null);
-const customerQuery = ref('');
-const customerResults = ref<any[]>([]);
-const newCustomerName = ref('');
-const newCustomerPhone = ref('');
-let customerTimer: number | undefined;
+const payPanel = ref<InstanceType<typeof PaymentPanel> | null>(null);
+const payKey = ref(0);
 
 const rootEl = ref<HTMLElement | null>(null);
 
@@ -532,7 +472,6 @@ const tileColor = (it: MenuItem) => categories.value.find((c) => c.id === it.cat
 
 const orderTypes = computed(() => (settings.value?.order_types || []).filter((t) => t.active));
 const paymentMethods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
-const selectedMethod = computed(() => paymentMethods.value.find((m) => m.key === payMethod.value));
 const busyTables = computed(() => new Set(openOrders.value.filter((o) => o.table_label && o.id !== editingOrder.value?.id).map((o) => o.table_label as string)));
 
 const visibleItems = computed(() => {
@@ -553,13 +492,6 @@ const est = computed(() => {
   const tax = round2((after + service) * (Number(settings.value?.tax_percent) || 0) / 100);
   const delivery = orderType.value === 'delivery' ? Number(settings.value?.delivery_fee) || 0 : 0;
   return { subtotal, discount: disc, service, tax, delivery, total: round2(after + service + tax + delivery) };
-});
-const changeDue = computed(() => round2((Number(amountReceived.value) || 0) - est.value.total));
-const quickCash = computed(() => {
-  const t = est.value.total;
-  const set = new Set<number>([Math.ceil(t)]);
-  [100, 500, 1000, 5000].forEach((step) => set.add(Math.ceil(t / step) * step));
-  return Array.from(set).filter((v) => v >= t).sort((a, b) => a - b).slice(0, 5);
 });
 
 const minutesAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
@@ -683,7 +615,7 @@ function resetCart() {
   customerFound.value = '';
   riderId.value = null;
   discount.value = 0;
-  payReference.value = '';
+
   kotCopies.value = settings.value?.kot_copies ?? 1;
   receiptCopies.value = settings.value?.receipt_copies ?? 1;
 }
@@ -761,60 +693,16 @@ async function sendToKitchen() {
   }
 }
 
-function searchCustomers() {
-  if (customerTimer) window.clearTimeout(customerTimer);
-  const q = customerQuery.value.trim();
-  if (q.length < 2) {
-    customerResults.value = [];
-    return;
-  }
-  customerTimer = window.setTimeout(async () => {
-    try {
-      const res = await restaurantApi.searchCustomers(q);
-      const d = res.data?.data;
-      customerResults.value = Array.isArray(d) ? d : d?.data || [];
-    } catch {
-      customerResults.value = [];
-    }
-  }, 300);
-}
-
-async function addCustomer() {
-  try {
-    const res = await restaurantApi.createCustomer({ name: newCustomerName.value.trim(), phone: newCustomerPhone.value.trim() || null });
-    creditCustomer.value = res.data.data;
-    newCustomerName.value = '';
-    newCustomerPhone.value = '';
-  } catch (e) {
-    showToast(apiError(e, 'Could not add customer'), 'error');
-  }
-}
-
 function openPay() {
-  creditCustomer.value = null;
-  customerQuery.value = '';
-  customerResults.value = [];
-  newCustomerName.value = customerName.value || '';
-  newCustomerPhone.value = customerPhone.value || '';
-  payMethod.value = paymentMethods.value[0]?.key || 'cash';
-  amountReceived.value = Math.ceil(est.value.total);
-  payReference.value = '';
+  payKey.value++; // fresh payment panel each time
   showPay.value = true;
 }
 
 async function confirmPay() {
   if (!settings.value || !shop.value) return;
-  if (selectedMethod.value?.requires_reference && !payReference.value.trim()) {
-    showToast('Please enter the transaction reference', 'warning');
-    return;
-  }
+  const payment = payPanel.value?.build();
+  if (!payment) return; // the panel shows what is missing
   saving.value = true;
-  const payment = {
-    method: payMethod.value,
-    customer_id: payMethod.value === CREDIT_METHOD ? creditCustomer.value?.id ?? null : null,
-    reference: payReference.value.trim() || null,
-    amount_received: payMethod.value === 'cash' ? Number(amountReceived.value) || null : null,
-  };
   try {
     let order: RestaurantOrder;
     const isNew = !editingOrder.value;
@@ -834,10 +722,11 @@ async function confirmPay() {
     }
 
     const change = Number(order.change_amount) > 0 ? ` · Change ${fmt(order.change_amount)}` : '';
+    const udhaar = (order.payments || []).find((p) => p.method === CREDIT_METHOD);
     showToast(
       order.payment_method === CREDIT_METHOD
-        ? `Token #${order.token_label} added to ${creditCustomer.value?.name || 'customer'}'s khata`
-        : `Paid · Token #${order.token_label}${change}`,
+        ? `Token #${order.token_label} added to ${order.customer_name || 'customer'}'s khata`
+        : `Paid · Token #${order.token_label} · ${paymentSummary(order, settings.value)}${udhaar && order.payment_method === 'split' ? ` (udhaar on ${order.customer_name || 'customer'})` : ''}${change}`,
       'success',
       5000
     );

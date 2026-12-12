@@ -341,6 +341,61 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(0, (float) $items[$b]['done_quantity']);
     }
 
+    public function test_split_and_partial_udhaar_payment(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $item = $this->makeMenuItem($shopId, 1250);
+
+        $id = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $item, 'quantity' => 2]]])
+            ->assertStatus(201)->json('data.id'); // total 2500
+
+        // parts must cover the bill
+        $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => ['parts' => [['method' => 'cash', 'amount' => 1000]]]])->assertStatus(422);
+        // JazzCash needs a reference
+        $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => ['parts' => [
+            ['method' => 'cash', 'amount' => 1000], ['method' => 'jazzcash', 'amount' => 1500],
+        ]]])->assertStatus(422);
+
+        // cash 1000 (customer hands 1100) + JazzCash 500 + rest (1000) on udhaar for a new phone number
+        $paid = $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => [
+            'parts' => [
+                ['method' => 'cash', 'amount' => 1000],
+                ['method' => 'jazzcash', 'amount' => 500, 'reference' => 'TID123'],
+                ['method' => 'credit', 'amount' => 1000],
+            ],
+            'amount_received' => 1100,
+            'customer_phone' => '0345-7654321', 'customer_name' => 'Kamran',
+        ]])->assertOk();
+
+        $paid->assertJsonPath('data.status', 'paid')->assertJsonPath('data.payment_method', 'split');
+        $this->assertEquals(1500, (float) $paid->json('data.paid_amount'));
+        $this->assertEquals(100, (float) $paid->json('data.change_amount'));
+        $this->assertCount(3, $paid->json('data.payments'));
+
+        // udhaar part on the new customer's khata
+        $customer = DB::table('customers')->where('shop_id', $shopId)->where('name', 'Kamran')->first();
+        $this->assertNotNull($customer);
+        $this->assertEquals(1000, (float) $customer->balance);
+        $sale = DB::table('sales')->where('id', $paid->json('data.sale_id'))->first();
+        $this->assertEquals(1000, (float) $sale->total);
+        $khata = collect($this->getJson('/api/restaurant/orders?khata=1')->json('data'))->firstWhere('id', $id);
+        $this->assertEquals(1000, (float) $khata['khata_balance']);
+
+        // reports: each part under its own method; drawer counts only the cash part
+        $sum = $this->getJson('/api/restaurant/reports/summary')->assertOk();
+        $by = collect($sum->json('data.by_payment_method'))->pluck('amount', 'payment_method');
+        $this->assertEquals(1000, (float) $by['cash']);
+        $this->assertEquals(500, (float) $by['jazzcash']);
+        $this->assertEquals(1000, (float) $by['credit']);
+        $this->assertEquals(2500, (float) $sum->json('data.totals.sales'));
+        $this->assertEquals(1000, (float) $sum->json('data.drawer.cash_sales'));
+
+        // revert removes the lines and the udhaar
+        $this->postJson("/api/restaurant/orders/{$id}/revert-payment", ['reason' => 'Wrong split'])->assertOk()->assertJsonCount(0, 'data.payments');
+        $this->assertEquals(0, (float) DB::table('customers')->where('id', $customer->id)->value('balance'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

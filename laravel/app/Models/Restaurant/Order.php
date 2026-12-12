@@ -39,6 +39,12 @@ class Order extends Model
         'kot_print_count' => 'integer',
     ];
 
+    /** Payment lines (split / partial payments). */
+    public function payments()
+    {
+        return $this->hasMany(OrderPayment::class, 'order_id');
+    }
+
     public function items()
     {
         return $this->hasMany(OrderItem::class, 'order_id');

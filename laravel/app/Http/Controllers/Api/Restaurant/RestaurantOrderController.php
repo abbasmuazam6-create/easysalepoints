@@ -37,10 +37,10 @@ class RestaurantOrderController extends RestaurantBaseController
         $shop = $this->restaurantShop($request);
         if (!$shop) return $this->notRestaurant();
 
-        $q = Order::where('shop_id', $shop->id)->with(['items', 'user:id,name']);
+        $q = Order::where('shop_id', $shop->id)->with(['items', 'payments', 'user:id,name']);
         if ($request->boolean('deleted')) {
             // Deleted orders (hidden from everything else), newest deletions first
-            $q = Order::onlyTrashed()->where('shop_id', $shop->id)->with(['items', 'user:id,name']);
+            $q = Order::onlyTrashed()->where('shop_id', $shop->id)->with(['items', 'payments', 'user:id,name']);
             if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'deleted_by')) {
                 $q->leftJoin('users as du', 'du.id', '=', 'restaurant_orders.deleted_by')
                     ->select('restaurant_orders.*', 'du.name as deleted_by_name');
@@ -110,7 +110,7 @@ class RestaurantOrderController extends RestaurantBaseController
         if (!$shop) return $this->notRestaurant();
 
         $order = Order::where('shop_id', $shop->id)
-            ->with(['items', 'user:id,name', 'paidByUser:id,name'])
+            ->with(['items', 'payments', 'user:id,name', 'paidByUser:id,name'])
             ->findOrFail($id);
 
         return $this->ok($order);
@@ -174,7 +174,7 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail('Could not save the order. Please try again.', 500);
         }
 
-        return $this->ok($order->fresh(['items', 'user:id,name', 'paidByUser:id,name']), 'Order saved - token ' . $order->token_label, 201);
+        return $this->ok($order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']), 'Order saved - token ' . $order->token_label, 201);
     }
 
     // ============================================================
@@ -251,7 +251,7 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail($e->getMessage());
         }
 
-        return $this->ok($order->fresh(['items', 'user:id,name']), 'Order updated');
+        return $this->ok($order->fresh(['items', 'payments', 'user:id,name']), 'Order updated');
     }
 
     // ============================================================
@@ -279,7 +279,7 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail($e->getMessage());
         }
 
-        return $this->ok($order->fresh(['items', 'user:id,name', 'paidByUser:id,name']), 'Payment received');
+        return $this->ok($order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']), 'Payment received');
     }
 
     // ============================================================
@@ -308,6 +308,9 @@ class RestaurantOrderController extends RestaurantBaseController
                 if (\Illuminate\Support\Facades\Schema::hasTable('inventory_movements')) {
                     InventoryService::reverseReference($locked->shop_id, 'restaurant_order', $locked->id);
                 }
+                if (\Illuminate\Support\Facades\Schema::hasTable('restaurant_order_payments')) {
+                    $locked->payments()->delete();
+                }
                 $locked->update([
                     'status' => 'open',
                     'paid_amount' => 0,
@@ -324,7 +327,7 @@ class RestaurantOrderController extends RestaurantBaseController
         }
         $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason]);
 
-        return $this->ok($order->fresh(['items', 'user:id,name']), 'Payment reverted. The bill is open again.');
+        return $this->ok($order->fresh(['items', 'payments', 'user:id,name']), 'Payment reverted. The bill is open again.');
     }
 
     // ============================================================
@@ -465,10 +468,17 @@ class RestaurantOrderController extends RestaurantBaseController
 
         return [
             'payment' => ($optional ? 'nullable' : 'required') . '|array',
-            'payment.method' => 'required_with:payment|in:' . implode(',', array_unique($methods)),
+            'payment.method' => 'required_without:payment.parts|nullable|in:' . implode(',', array_unique($methods)),
             'payment.reference' => 'nullable|string|max:100',
             'payment.amount_received' => 'nullable|numeric|min:0',
             'payment.customer_id' => 'nullable|integer',
+            'payment.customer_phone' => 'nullable|string|max:30', // udhaar: finds or saves the customer
+            'payment.customer_name' => 'nullable|string|max:150',
+            // Split / partial payment: several methods on one bill (udhaar = 'credit')
+            'payment.parts' => 'nullable|array|max:6',
+            'payment.parts.*.method' => 'required_with:payment.parts|in:' . implode(',', array_unique($methods)),
+            'payment.parts.*.amount' => 'required_with:payment.parts|numeric|min:0.01',
+            'payment.parts.*.reference' => 'nullable|string|max:100',
         ];
     }
 
@@ -572,7 +582,7 @@ class RestaurantOrderController extends RestaurantBaseController
         }
         $this->audit($request, $shop, 'restaurant_order.restored', $order, null, []);
 
-        return $this->ok($order->fresh(['items', 'user:id,name']), "Token #{$order->token_label} restored");
+        return $this->ok($order->fresh(['items', 'payments', 'user:id,name']), "Token #{$order->token_label} restored");
     }
 
     protected function hasAmountColumn(): bool
@@ -660,35 +670,115 @@ class RestaurantOrderController extends RestaurantBaseController
         ]);
     }
 
+    /**
+     * Take payment for a bill: one method, or several (split), and/or part on udhaar (partial).
+     *   payment.method + amount_received        -> single method (as before)
+     *   payment.parts = [{method, amount, reference}] -> split; method 'credit' = udhaar on the khata
+     * The parts must add up to the bill total. Cash may be handed over in excess (change).
+     */
     protected function applyPayment(Order $order, array $settings, array $payment, int $userId): void
     {
-        if (($payment['method'] ?? null) === self::CREDIT) {
-            $this->applyCredit($order, (int) ($payment['customer_id'] ?? 0), $userId);
-            $this->consumeStock($order, $settings);
-            return;
+        $total = round((float) $order->total, 2);
+        $cashReceived = isset($payment['amount_received']) && $payment['amount_received'] !== null ? (float) $payment['amount_received'] : null;
+
+        if (!empty($payment['parts'])) {
+            $parts = array_values(array_filter($payment['parts'], fn ($p) => (float) ($p['amount'] ?? 0) > 0));
+        } else {
+            $parts = [['method' => $payment['method'], 'amount' => $total, 'reference' => $payment['reference'] ?? null]];
+        }
+        if (!$parts) {
+            throw new \RuntimeException('Add at least one payment.');
         }
 
-        $method = collect($settings['payment_methods'])->firstWhere('key', $payment['method']);
-        $reference = trim((string) ($payment['reference'] ?? ''));
-        if ($method && !empty($method['requires_reference']) && $reference === '') {
-            throw new \RuntimeException('Please enter the transaction reference for ' . $method['label'] . '.');
+        // merge same method twice into one line
+        $merged = [];
+        foreach ($parts as $p) {
+            $m = $p['method'];
+            if (!isset($merged[$m])) $merged[$m] = ['method' => $m, 'amount' => 0.0, 'reference' => null];
+            $merged[$m]['amount'] = round($merged[$m]['amount'] + (float) $p['amount'], 2);
+            $ref = trim((string) ($p['reference'] ?? ''));
+            if ($ref !== '') $merged[$m]['reference'] = $ref;
+        }
+        $parts = array_values($merged);
+
+        $sum = round(array_sum(array_column($parts, 'amount')), 2);
+        // The till shows an estimate; absorb a tiny rounding difference (max Rs 1) in the largest part
+        if (abs($sum - $total) > 0.01 && abs($sum - $total) <= 1.0) {
+            usort($parts, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+            $parts[0]['amount'] = round($parts[0]['amount'] + ($total - $sum), 2);
+            $sum = $total;
+        }
+        if (abs($sum - $total) > 0.01) {
+            $left = round($total - $sum, 2);
+            throw new \RuntimeException($left > 0
+                ? 'Payments are ' . number_format($left, 2) . ' short of the bill total. Add another payment or put the rest on udhaar.'
+                : 'Payments are ' . number_format(-$left, 2) . ' more than the bill total.');
         }
 
-        $total = (float) $order->total;
-        $received = isset($payment['amount_received']) && $payment['amount_received'] !== null
-            ? (float) $payment['amount_received']
-            : $total;
-
-        if ($received + 0.001 < $total) {
-            throw new \RuntimeException('Amount received is less than the bill total.');
+        foreach ($parts as $p) {
+            if ($p['method'] === self::CREDIT) continue;
+            $method = collect($settings['payment_methods'])->firstWhere('key', $p['method']);
+            if ($method && !empty($method['requires_reference']) && empty($p['reference'])) {
+                throw new \RuntimeException('Please enter the transaction reference for ' . $method['label'] . '.');
+            }
         }
 
+        // Cash handed over (for change): only the cash part can give change
+        $cashPart = (float) (collect($parts)->firstWhere('method', 'cash')['amount'] ?? 0);
+        $change = 0.0;
+        if ($cashPart > 0 && $cashReceived !== null) {
+            if ($cashReceived + 0.001 < $cashPart) {
+                throw new \RuntimeException('Cash received is less than the cash part of the bill.');
+            }
+            $change = round($cashReceived - $cashPart, 2);
+        }
+
+        // Udhaar part goes on the customer's khata
+        $creditPart = (float) (collect($parts)->firstWhere('method', self::CREDIT)['amount'] ?? 0);
+        $sale = null;
+        if ($creditPart > 0) {
+            $customerId = (int) ($payment['customer_id'] ?? 0);
+            if (!$customerId && !empty($payment['customer_phone'])) {
+                // phone typed in the pay window: find the saved customer or save a new one
+                $linked = $this->customerAndRider($order->shop_id, [
+                    'customer_phone' => $payment['customer_phone'],
+                    'customer_name' => $payment['customer_name'] ?? $order->customer_name,
+                    'customer_address' => $order->customer_address,
+                ]);
+                $customerId = (int) ($linked['customer_id'] ?? 0);
+                if ($customerId) {
+                    $order->update([
+                        'customer_id' => $customerId,
+                        'customer_phone' => $order->customer_phone ?: $payment['customer_phone'],
+                        'customer_name' => $order->customer_name ?: ($payment['customer_name'] ?? null),
+                    ]);
+                }
+            }
+            $sale = $this->applyCredit($order, $customerId, $userId, $creditPart);
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('restaurant_order_payments')) {
+            $order->payments()->delete();
+            foreach ($parts as $p) {
+                $order->payments()->create([
+                    'shop_id' => $order->shop_id,
+                    'method' => $p['method'],
+                    'amount' => $p['amount'],
+                    'received' => $p['method'] === 'cash' ? round($p['amount'] + $change, 2) : null,
+                    'reference' => $p['method'] === self::CREDIT ? ($sale->invoice_number ?? null) : $p['reference'],
+                ]);
+            }
+        }
+
+        $single = count($parts) === 1 ? $parts[0] : null;
         $order->update([
             'status' => 'paid',
-            'paid_amount' => $total,
-            'change_amount' => round($received - $total, 2),
-            'payment_method' => $payment['method'],
-            'payment_reference' => $reference !== '' ? $reference : null,
+            'paid_amount' => round($total - $creditPart, 2), // received now; the udhaar part is owed
+            'change_amount' => $change,
+            'payment_method' => $single ? $single['method'] : 'split',
+            'payment_reference' => $single
+                ? ($single['method'] === self::CREDIT ? ($sale->invoice_number ?? null) : $single['reference'])
+                : null,
             'paid_by' => $userId,
             'paid_at' => now(),
         ]);
@@ -718,55 +808,54 @@ class RestaurantOrderController extends RestaurantBaseController
      * stock change. The existing Customer Receipts screen then shows it as unpaid and
      * takes full / partial payments the normal way.
      */
-    protected function applyCredit(Order $order, int $customerId, int $userId): void
+    /**
+     * Put (part of) a bill on the customer's khata: a sales row for the udhaar amount,
+     * which Customer Receipts collects later (due = total - paid). Returns the sale.
+     */
+    protected function applyCredit(Order $order, int $customerId, int $userId, ?float $amount = null): Sale
     {
         $customerId = $customerId ?: (int) $order->customer_id; // the customer found/saved from the phone number
         $customer = $customerId
             ? Customer::where('shop_id', $order->shop_id)->where('id', $customerId)->lockForUpdate()->first()
             : null;
         if (!$customer) {
-            throw new \RuntimeException('Select a customer to put this bill on udhaar (khata).');
+            throw new \RuntimeException('Enter the customer phone (or select a customer) to put this bill on udhaar.');
         }
 
-        $total = (float) $order->total;
+        $credit = round($amount ?? (float) $order->total, 2);
+        $whole = abs($credit - (float) $order->total) < 0.01;
 
         $sale = Sale::create([
             'shop_id' => $order->shop_id,
             'customer_id' => $customer->id,
             'user_id' => $userId,
             'sale_date' => now()->toDateString(),
-            'subtotal' => $order->subtotal,
+            'subtotal' => $whole ? $order->subtotal : $credit,
             'discount_type' => 'fixed',
-            'discount_value' => $order->discount_amount,
-            'total' => $total,
+            'discount_value' => $whole ? $order->discount_amount : 0,
+            'total' => $credit,
             'paid' => 0,
-            'balance' => $total,
+            'balance' => $credit,
             'payment_method' => self::CREDIT,
-            'notes' => "Restaurant token #{$order->token_label} ({$order->order_no})",
+            'notes' => "Restaurant token #{$order->token_label} ({$order->order_no})" . ($whole ? '' : ' - udhaar part of ' . number_format((float) $order->total, 2)),
             'status' => 'completed',
             'created_by' => $userId,
             'updated_by' => $userId,
         ]);
 
-        $customer->balance = (float) ($customer->balance ?? 0) + $total;
+        $customer->balance = (float) ($customer->balance ?? 0) + $credit;
         $customer->save();
 
         $order->update([
-            'status' => 'paid', // bill is closed; the money is owed on the khata
-            'paid_amount' => 0,
-            'change_amount' => 0,
-            'payment_method' => self::CREDIT,
-            'payment_reference' => $sale->invoice_number,
             'customer_id' => $customer->id,
             'customer_name' => $order->customer_name ?: $customer->name,
             'customer_phone' => $order->customer_phone ?: $customer->phone,
             'sale_id' => $sale->id,
-            'paid_by' => $userId,
-            'paid_at' => now(),
         ]);
+
+        return $sale;
     }
 
-    /** Undo an udhaar bill when it is cancelled. Refused once any khata payment was received. */
     protected function reverseCredit(Order $order): void
     {
         if (!$order->sale_id) {

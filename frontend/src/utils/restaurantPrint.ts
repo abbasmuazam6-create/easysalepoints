@@ -111,6 +111,34 @@ const fmtDate = (d: Date) => d.toLocaleDateString('en-PK', { day: '2-digit', mon
 const fmtTime = (d: Date) => d.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 const typeText = (o: RestaurantOrder) => esc(ORDER_TYPE_LABELS[o.order_type] || o.order_type);
 
+
+/** Payment lines on the bill: one method, or each part of a split / part-udhaar payment. */
+function paymentBlock(order: RestaurantOrder, settings: RestaurantSettings, cur: string): string {
+  const row = (label: string, value: any, bold = false) =>
+    `<tr${bold ? ' class="b"' : ''}><td>${label}</td><td class="num">${num(value)}</td></tr>`;
+  const lines = (order.payments || []).length
+    ? (order.payments || []).map((p) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || '' }))
+    : [{ method: order.payment_method || '', amount: Number(order.total), reference: order.payment_reference || '' }];
+  const credit = lines.filter((l) => l.method === CREDIT_METHOD).reduce((t, l) => t + l.amount, 0);
+  const received = lines.filter((l) => l.method !== CREDIT_METHOD);
+  let html = '';
+  if (received.length) {
+    html += '<table class="tot">';
+    for (const l of received) {
+      const tendered = l.method === 'cash' ? l.amount + Number(order.change_amount || 0) : l.amount;
+      html += row(`Paid by ${esc(paymentLabel(l.method, settings))}`, tendered, true);
+      if (l.reference) html += `<tr><td colspan="2" class="sm">Ref: ${esc(l.reference)}</td></tr>`;
+    }
+    if (Number(order.change_amount) > 0) html += row('Change returned', order.change_amount);
+    html += '</table>';
+  }
+  if (credit > 0) {
+    html += `<div class="stamp">${received.length ? 'BALANCE ' : ''}ON KHATA (UDHAAR) · ${esc(cur)} ${num(credit)}</div>`;
+    if (order.customer_name || order.customer_phone) html += `<div class="sm c">${esc(order.customer_name || '')} ${esc(order.customer_phone || '')}</div>`;
+  }
+  return html;
+}
+
 function receiptHtml(
   order: RestaurantOrder,
   settings: RestaurantSettings,
@@ -122,7 +150,6 @@ function receiptHtml(
   const created = new Date(order.created_at);
   const paid = order.status === 'paid';
   const cancelled = order.status === 'cancelled';
-  const method = paymentLabel(order.payment_method, settings);
   const credit = order.payment_method === CREDIT_METHOD;
   const itemCount = order.items.length;
   const qtyCount = order.items.reduce((t, it) => t + Number(it.quantity || 0), 0);
@@ -187,12 +214,7 @@ function receiptHtml(
     </table>
     <div class="grand"><span class="g-l">TOTAL</span><span class="g-v">${esc(cur)} ${num(order.total)}</span></div>
 
-    ${paid && !credit ? `<table class="tot">
-      ${row(`Paid by ${esc(method)}`, Number(order.paid_amount) + Number(order.change_amount), true)}
-      ${Number(order.change_amount) > 0 ? row('Change returned', order.change_amount) : ''}
-    </table>` : ''}
-    ${paid && credit ? `<div class="stamp">ON KHATA (UDHAAR) · ${esc(cur)} ${num(order.total)}</div>` : ''}
-    ${paid && order.payment_reference ? `<div class="sm">${credit ? 'Khata ref' : 'Payment ref'}: <b>${esc(order.payment_reference)}</b></div>` : ''}
+    ${paid ? paymentBlock(order, settings, cur) : ''}
     ${!paid && !cancelled ? '<div class="stamp">UNPAID · PLEASE PAY AT COUNTER</div>' : ''}
     ${cancelled ? '<div class="stamp">CANCELLED · NOT VALID</div>' : ''}
     ${!paid && !cancelled && settings.payment_qr_text ? `<div class="c sm" style="margin-top:3px">${esc(settings.payment_qr_text)}</div>` : ''}

@@ -106,6 +106,7 @@ export interface RestaurantOrder {
   customer_address?: string | null;
   rider_id?: number | null;
   rider_name?: string | null;
+  payments?: OrderPaymentLine[];
   deleted_at?: string | null;
   delete_reason?: string | null;
   deleted_by_name?: string | null;
@@ -152,11 +153,28 @@ export interface OrderPayload {
   payment?: PaymentPayload | null;
 }
 
-export interface PaymentPayload {
-  method: string;
-  customer_id?: number | null;
+export interface PaymentPart {
+  method: string; // payment method key, or CREDIT_METHOD for udhaar
+  amount: number;
   reference?: string | null;
-  amount_received?: number | null;
+}
+
+export interface PaymentPayload {
+  method?: string | null; // single method
+  parts?: PaymentPart[]; // split / partial payment (udhaar = CREDIT_METHOD)
+  customer_id?: number | null;
+  customer_phone?: string | null; // udhaar: finds or saves the customer
+  customer_name?: string | null;
+  reference?: string | null;
+  amount_received?: number | null; // cash handed over (for change)
+}
+
+/** One payment line saved on a bill. */
+export interface OrderPaymentLine {
+  method: string;
+  amount: number | string;
+  received?: number | string | null;
+  reference?: string | null;
 }
 
 // ============================================================
@@ -249,6 +267,7 @@ export const CREDIT_LABEL = 'Udhaar (Khata)';
 export function paymentLabel(key: string | null | undefined, settings?: RestaurantSettings | null): string {
   if (!key) return '-';
   if (key === CREDIT_METHOD) return CREDIT_LABEL;
+  if (key === 'split') return 'Split payment';
   return settings?.payment_methods.find((m) => m.key === key)?.label || key;
 }
 
@@ -265,4 +284,13 @@ export function apiError(e: any, fallback = 'Something went wrong'): string {
     if (Array.isArray(first) && first.length) return String(first[0]);
   }
   return data?.message || fallback;
+}
+
+/** "Cash 1,000 + JazzCash 500 + Udhaar 1,000" for a paid bill (falls back to its single method). */
+export function paymentSummary(order: { payment_method?: string | null; payments?: OrderPaymentLine[] }, settings?: RestaurantSettings | null): string {
+  const lines = order.payments || [];
+  if (lines.length > 1) {
+    return lines.map((p) => `${paymentLabel(p.method, settings)} ${Number(p.amount).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`).join(' + ');
+  }
+  return paymentLabel(order.payment_method, settings);
 }

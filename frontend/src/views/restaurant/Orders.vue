@@ -66,7 +66,7 @@
         </template>
         <template #col-total="{ item }"><b>{{ fmt(item.total) }}</b></template>
         <template #col-payment_method="{ item }">
-          {{ item.status === 'paid' ? methodLabel(item.payment_method) : '—' }}
+          {{ item.status === 'paid' ? paymentSummary(item, settings) : '—' }}
           <span v-if="item.khata_balance !== undefined" class="mp-badge" :class="item.khata_balance > 0 ? 'mp-badge-red' : 'mp-badge-green'" style="margin-left: 3px">
             {{ item.khata_balance > 0 ? 'Due ' + fmt(item.khata_balance) : 'Settled' }}
           </span>
@@ -119,20 +119,16 @@
           <div class="mp-muted">Amount due</div>
           <div style="font-size: 26px; font-weight: 800">{{ fmt(payOrder.total) }}</div>
         </div>
-        <div class="mp-grid-3" style="margin-bottom: 10px">
-          <button v-for="m in methods" :key="m.key" class="mp-btn" :class="payMethod === m.key ? 'mp-btn-primary' : 'mp-btn-ghost'" @click="payMethod = m.key">{{ m.label }}</button>
-        </div>
-        <div class="mp-field">
-          <template v-if="payMethod === 'cash'">
-            <label class="mp-label">Cash received</label>
-            <input v-model.number="received" type="number" class="mp-input" />
-            <div v-if="received" class="mp-muted" style="margin-top: 4px">Change: <b>{{ fmt(Math.max(0, Number(received) - Number(payOrder.total))) }}</b></div>
-          </template>
-          <template v-else>
-            <label class="mp-label">Transaction reference</label>
-            <input v-model="reference" class="mp-input" placeholder="TID from the SMS / app" />
-          </template>
-        </div>
+        <PaymentPanel
+          ref="payPanel"
+          :key="payOrder.id"
+          :total="Number(payOrder.total)"
+          :methods="methods"
+          :allow-credit="!!settings?.allow_credit"
+          :fmt="fmt"
+          :customer-phone="payOrder.customer_phone"
+          :customer-name="payOrder.customer_name"
+        />
       </template>
       <template #footer>
         <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay">Confirm &amp; print bill</button>
@@ -189,7 +185,8 @@ import { ref, computed, onMounted } from 'vue';
 import ActionBar from '@/components/common/ActionBar.vue';
 import ListTable from '@/components/lists/ListTable.vue';
 import AppModal from '@/components/common/AppModal.vue';
-import { restaurantApi, money, apiError, paymentLabel, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
+import PaymentPanel from '@/components/restaurant/PaymentPanel.vue';
+import { restaurantApi, money, apiError, paymentSummary, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
 import { useRestaurant } from '@/composables/useRestaurant';
 import { useClientTable } from '@/composables/useClientTable';
 import { printReceipt, printKot } from '@/utils/restaurantPrint';
@@ -253,9 +250,7 @@ const loading = ref(false);
 const busy = ref(false);
 const viewing = ref<RestaurantOrder | null>(null);
 const payOrder = ref<RestaurantOrder | null>(null);
-const payMethod = ref('cash');
-const reference = ref('');
-const received = ref<number | null>(null);
+const payPanel = ref<InstanceType<typeof PaymentPanel> | null>(null);
 const cancelReason = ref('');
 const voidTargets = ref<RestaurantOrder[]>([]);
 const voidMode = ref<'cancel' | 'revert' | 'delete'>('cancel');
@@ -271,7 +266,6 @@ const dateTime = (s: string) => new Date(s).toLocaleString('en-PK', { day: 'nume
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
-const methodLabel = (k?: string | null) => paymentLabel(k, settings.value);
 const time = (s: string) => new Date(s).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 const qty = (v: any) => (Number(v) % 1 === 0 ? Number(v) : Number(v).toFixed(2));
 const methods = computed(() => (settings.value?.payment_methods || []).filter((m) => m.active));
@@ -363,25 +357,20 @@ function paySelected() {
 
 function startPay(o: RestaurantOrder) {
   payOrder.value = o;
-  payMethod.value = methods.value[0]?.key || 'cash';
-  reference.value = '';
-  received.value = Math.ceil(Number(o.total));
 }
 
 async function confirmPay() {
   if (!payOrder.value || !settings.value || !shop.value) return;
   busy.value = true;
   try {
-    const paid: RestaurantOrder = (await restaurantApi.payOrder(payOrder.value.id, {
-      method: payMethod.value,
-      reference: reference.value || null,
-      amount_received: payMethod.value === 'cash' ? received.value : null,
-    })).data.data;
+    const payment = payPanel.value?.build();
+    if (!payment) return; // the panel shows what is missing
+    const paid: RestaurantOrder = (await restaurantApi.payOrder(payOrder.value.id, payment)).data.data;
     if (settings.value.auto_print_receipt && settings.value.receipt_copies > 0) {
       printReceipt(paid, settings.value, shop.value, settings.value.receipt_copies, false, logoUrl());
       restaurantApi.markPrinted(paid.id, 'receipt').catch(() => {});
     }
-    showToast(`Token #${paid.token_label} paid`, 'success');
+    showToast(`Token #${paid.token_label} paid · ${paymentSummary(paid, settings.value)}`, 'success');
     payOrder.value = null;
     load();
   } catch (e) {
