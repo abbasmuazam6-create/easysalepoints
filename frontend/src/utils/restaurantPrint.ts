@@ -29,15 +29,16 @@ function itemName(it: { name: string; name_ur?: string | null }, lang: string): 
 
 function baseCss(width: number): string {
   const narrow = width === 58;
-  const w = narrow ? '54mm' : '76mm';
+  const w = narrow ? '48mm' : '72mm'; // the printer's printable width on 58 / 80 mm paper
   const f = (px: number) => `${narrow ? Math.round(px * 0.85) : px}px`; // smaller type on 58 mm paper
   // Thermal printers print pure black only: no grey, no colours. Black bands = inverted headings.
   return `
     @page { margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
+    body { width: ${narrow ? 58 : 80}mm; }
     body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .ticket { width: ${w}; padding: 3mm 1.5mm 3mm; font-size: ${f(12)}; line-height: 1.32; page-break-after: always; }
+    .ticket { width: ${w}; margin: 0 auto; padding: 3mm 1.5mm 3mm; font-size: ${f(12)}; line-height: 1.32; page-break-after: always; }
     .ticket:last-child { page-break-after: auto; }
     .num, .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .c { text-align: center; } .b { font-weight: 700; } .xb { font-weight: 900; }
@@ -340,6 +341,18 @@ function fitPaperToBill(doc: Document, width: number): void {
 }
 
 /** Full HTML document for printing or previewing. style: 'bold' (default) or 'light'. */
+/**
+ * Where the bill sits on the paper: its width (Print width setting, else the printer's print area)
+ * and how far it is moved left (-) or right (+). Same rules for printing and the Settings preview.
+ */
+export function layoutCss(width: number, printWidth: number, offsetMm: number): string {
+  const pw = printWidth > 0 ? printWidth : 0;
+  const rules: string[] = [];
+  if (pw > 0) rules.push(`width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important;`);
+  if (offsetMm) rules.push(`position: relative; left: ${offsetMm}mm;`);
+  return rules.length ? `.ticket { ${rules.join(' ')} }` : '';
+}
+
 export function ticketDocument(body: string, width: number, title: string, style: string = 'bold'): string {
   const cls = style === 'light' ? 'light' : 'bold';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${baseCss(width)}</style></head><body class="${cls}">${body}</body></html>`;
@@ -357,18 +370,18 @@ export function ticketDocument(body: string, width: number, title: string, style
  */
 let printQueue: Promise<void> = Promise.resolve();
 
-function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact', printWidth: number = 0): void {
+function printHtml(body: string, width: number, title: string, style: string = 'bold', fit: string = 'exact', printWidth: number = 0, offsetMm: number = 0): void {
   const tpl = document.createElement('template');
   tpl.innerHTML = body;
   const tickets = Array.from(tpl.content.children).map((el) => el.outerHTML).filter((h) => h.trim());
   const jobs = tickets.length ? tickets : [body];
   jobs.forEach((ticket, i) => {
     const name = jobs.length > 1 ? `${title} (${i + 1} of ${jobs.length})` : title;
-    printQueue = printQueue.then(() => printOne(ticket, width, name, style, fit, printWidth)).catch(() => undefined);
+    printQueue = printQueue.then(() => printOne(ticket, width, name, style, fit, printWidth, offsetMm)).catch(() => undefined);
   });
 }
 
-function printOne(body: string, width: number, title: string, style: string, fit: string, printWidth: number): Promise<void> {
+function printOne(body: string, width: number, title: string, style: string, fit: string, printWidth: number, offsetMm: number): Promise<void> {
   return new Promise((resolve) => {
     const iframe = document.createElement('iframe');
     // Off-screen but with real width, so the bill can be measured before printing
@@ -395,11 +408,11 @@ function printOne(body: string, width: number, title: string, style: string, fit
       if (started) return;
       started = true;
       try {
-        // Print width: the setting if given (e.g. 68 mm when the sides are cut), else the printer's usual print area
-        const pw = printWidth > 0 ? printWidth : fit === 'printer' ? (width === 58 ? 48 : 72) : 0;
-        if (pw > 0) {
+        // Width (Print width setting) and left/right position on the paper
+        const css = layoutCss(width, printWidth, offsetMm);
+        if (css) {
           const st = doc.createElement('style');
-          st.textContent = `.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }`;
+          st.textContent = css;
           doc.head.appendChild(st);
         }
         if (fit !== 'printer') {
@@ -441,14 +454,14 @@ export function printReceipt(
   const body = Array.from({ length: n }, (_, i) =>
     receiptHtml(order, settings, shop, { duplicate, copyNo: i + 1, copies: n, logoUrl })
   ).join('');
-  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
+  printHtml(body, settings.paper_width_mm || 80, `Bill ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0, Number(settings.receipt_offset_mm) || 0);
 }
 
 /** allStations: a reprint from the print button gives every kitchen's KOT, not only kitchens with new items. */
 export function printKot(order: RestaurantOrder, settings: RestaurantSettings, copies: number, duplicate: boolean, allStations = false): void {
   const n = Math.max(1, Math.min(3, Math.round(copies || 1)));
   const body = Array.from({ length: n }, () => kotTicketsHtml(order, settings, duplicate, allStations)).join('');
-  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
+  printHtml(body, settings.paper_width_mm || 80, `KOT ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0, Number(settings.receipt_offset_mm) || 0);
 }
 
 /** KOT(s) + bill, e.g. when an order is paid at the counter (each ticket is its own print job). */
@@ -468,7 +481,7 @@ export function printKotAndReceipt(
       receiptHtml(order, settings, shop, { duplicate: false, copyNo: i + 1, copies: r, logoUrl })
     ),
   ];
-  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0);
+  if (parts.length) printHtml(parts.join(''), settings.paper_width_mm || 80, `Token ${order.token_label}`, settings.receipt_style, settings.receipt_fit, Number(settings.receipt_print_width_mm) || 0, Number(settings.receipt_offset_mm) || 0);
 }
 
 /** A realistic sample order for previews and test prints. */
@@ -508,7 +521,7 @@ export function previewDocument(
   const body = kind === 'kot'
     ? kotHtml(order, settings, { duplicate: false })
     : receiptHtml(order, settings, shop, { duplicate: false, copyNo: 1, copies: 1, logoUrl });
-  const pw = Number(settings.receipt_print_width_mm) || (settings.receipt_fit === 'printer' ? ((settings.paper_width_mm || 80) === 58 ? 48 : 72) : 0);
-  const extra = pw > 0 ? `<style>.ticket { width: ${pw}mm !important; padding-left: 0.5mm !important; padding-right: 0.5mm !important; }</style>` : '';
+  const css = layoutCss(settings.paper_width_mm || 80, Number(settings.receipt_print_width_mm) || 0, Number(settings.receipt_offset_mm) || 0);
+  const extra = css ? `<style>${css}</style>` : '';
   return ticketDocument(body, settings.paper_width_mm || 80, 'Preview', style).replace('</head>', `${extra}</head>`);
 }

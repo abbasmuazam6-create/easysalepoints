@@ -42,6 +42,7 @@ export interface RestaurantSettings {
   receipt_style?: 'bold' | 'light';
   receipt_fit?: 'exact' | 'printer';
   receipt_print_width_mm?: number; // 0 = automatic
+  receipt_offset_mm?: number; // move left (-) / right (+) on the paper
   receipt_header: string;
   receipt_footer: string;
   show_logo_on_receipt: boolean;

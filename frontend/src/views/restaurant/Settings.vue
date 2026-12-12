@@ -156,8 +156,14 @@
             <div class="mp-field">
               <label class="mp-label">Print width</label>
               <select v-model.number="form.receipt_print_width_mm" class="mp-select">
-                <option :value="0">Automatic</option>
+                <option :value="0">Automatic ({{ (form.paper_width_mm || 80) === 58 ? 48 : 72 }} mm)</option>
                 <option v-for="w in printWidths" :key="w" :value="w">{{ w }} mm{{ w === 72 ? ' (80 mm paper)' : w === 48 ? ' (58 mm paper)' : '' }}</option>
+              </select>
+            </div>
+            <div class="mp-field">
+              <label class="mp-label">Move bill left / right</label>
+              <select v-model.number="form.receipt_offset_mm" class="mp-select">
+                <option v-for="o in offsets" :key="o" :value="o">{{ o === 0 ? 'Centre (no move)' : o < 0 ? `${-o} mm to the left` : `${o} mm to the right` }}</option>
               </select>
             </div>
             <div class="mp-field">
@@ -174,7 +180,8 @@
           <p class="mp-muted" style="margin-top: 8px; font-size: 12px">
             <b>Blank paper after the bill, or bill printed too small?</b> Choose <b>“Let the printer decide”</b>, then in the print window set
             <b>Paper size</b> to the printer's roll size (e.g. <b>80 x 3276 mm</b>), <b>Margins: None</b>, <b>Scale: Default</b>.
-            <b>Sides of the bill cut off?</b> Choose a smaller <b>Print width</b> (try 70, then 68 mm).
+            <b>One side of the bill cut off?</b> Use <b>Move bill left / right</b>: if the right side is cut, move it a few mm to the left (and the other way round). Press <b>Test print</b> after each change.
+            <b>Both sides cut off?</b> Choose a smaller <b>Print width</b> (try 70, then 68 mm).
           </p>
           <details class="mp-muted" style="margin-top: 8px; font-size: 12px">
             <summary style="cursor: pointer; font-weight: 700; color: #1d4ed8">Print straight to the printer, without the print window</summary>
@@ -312,6 +319,7 @@ async function save() {
 }
 
 const previewKind = ref<'bill' | 'kot'>('bill');
+const offsets = Array.from({ length: 25 }, (_, i) => i - 12); // -12 .. 12 mm
 
 // Kitchen stations
 const menuCategories = ref<{ id: number; name: string }[]>([]);
