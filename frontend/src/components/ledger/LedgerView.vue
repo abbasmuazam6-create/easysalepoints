@@ -206,10 +206,13 @@ async function makePdf(): Promise<jsPDF | null> {
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
-    // long ledgers continue on the next pages instead of being cut off
     const pxPerPage = Math.floor((canvas.width * pageH) / pageW);
-    for (let y = 0, page = 0; y < canvas.height; y += pxPerPage, page++) {
-      const h = Math.min(pxPerPage, canvas.height - y);
+    // ignore the white space under the last line (it made an extra blank page)
+    const usedHeight = contentHeight(canvas);
+    // long ledgers continue on the next pages instead of being cut off
+    for (let y = 0, page = 0; y < usedHeight; y += pxPerPage, page++) {
+      const h = Math.min(pxPerPage, usedHeight - y);
+      if (page > 0 && !hasInk(canvas, y, h)) break; // nothing printed on what is left
       const part = document.createElement('canvas');
       part.width = canvas.width;
       part.height = h;
@@ -224,6 +227,29 @@ async function makePdf(): Promise<jsPDF | null> {
   } finally {
     pdfMounted.value = false;
   }
+}
+
+/** Height of the canvas down to the last row that has anything on it (not white). */
+function contentHeight(canvas: HTMLCanvasElement): number {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas.height;
+  const w = canvas.width;
+  const step = 8; // check every 8th pixel row, from the bottom up
+  for (let y = canvas.height - 1; y >= 0; y -= step) {
+    const top = Math.max(0, y - step + 1);
+    if (hasInk(canvas, top, y - top + 1, ctx, w)) return Math.min(canvas.height, y + 1 + 16); // small margin below
+  }
+  return canvas.height;
+}
+
+/** True when the given band of rows has a non-white pixel. */
+function hasInk(canvas: HTMLCanvasElement, y: number, h: number, ctx = canvas.getContext('2d'), w = canvas.width): boolean {
+  if (!ctx || h <= 0) return false;
+  const data = ctx.getImageData(0, y, w, h).data;
+  for (let i = 0; i < data.length; i += 16) { // every 4th pixel
+    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) return true;
+  }
+  return false;
 }
 
 const fileName = () => `${props.kind === 'customer' ? 'Customer' : 'Supplier'}_Ledger_${String(party.value?.name || props.id).replace(/[^A-Za-z0-9 _-]+/g, '').trim() || props.id}.pdf`;
@@ -269,4 +295,6 @@ onMounted(() => applyPreset('month'));
 
 <style scoped>
 .lv-pdf-host { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+/* the ledger design forces one A4 height plus padding (more than a page): let it end with the last line */
+.lv-pdf-host :deep(.ledger-container) { min-height: 0 !important; }
 </style>
