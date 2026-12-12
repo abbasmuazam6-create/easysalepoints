@@ -241,6 +241,9 @@ private function generateLedgerData($customer, $shopId, $startDate = null, $endD
     // 1. Calculate Opening Balance if date filters are applied
     $openingBalance = (float) ($customer->opening_balance ?? 0);
 
+    // Every bill of this customer: a payment can arrive in the period for a bill made before it
+    $allSaleIds = Sale::where('customer_id', $customer->id)->where('shop_id', $shopId)->pluck('id')->toArray();
+
     if ($startDate) {
         $startDateTime = \Carbon\Carbon::parse($startDate)->startOfDay();
 
@@ -252,7 +255,7 @@ private function generateLedgerData($customer, $shopId, $startDate = null, $endD
             ->where('created_at', '<', $startDateTime)
             ->get();
 
-        $priorSaleIds = $priorSales->pluck('id')->toArray();
+        $priorSaleIds = $allSaleIds;
         $openingBalance += $priorSales->sum(fn($s) => (float) ($s->total ?? $s->grand_total));
 
         // Sum prior payments (credits)
@@ -314,14 +317,17 @@ private function generateLedgerData($customer, $shopId, $startDate = null, $endD
     }
 
     $sales = $salesQuery->get();
-    $saleIds = $sales->pluck('id')->toArray();
+    $saleIds = $allSaleIds;
 
     foreach ($sales as $sale) {
         $rawTransactions->push([
             'sort_timestamp' => $sale->created_at->timestamp,
             'date' => $sale->created_at->format('Y-m-d H:i:s'),
             'invoice_number' => $sale->invoice_number,
-            'description' => 'Sale #' . $sale->invoice_number,
+            // Restaurant udhaar bills carry "Restaurant token #027 (...)" in their notes
+            'description' => ($sale->notes && str_starts_with((string) $sale->notes, 'Restaurant token'))
+                ? 'Sale #' . $sale->invoice_number . ' · ' . $sale->notes
+                : 'Sale #' . $sale->invoice_number,
             'debit' => (float) ($sale->total ?? $sale->grand_total),
             'credit' => 0.00,
             'id' => $sale->id,
@@ -409,6 +415,8 @@ private function generateLedgerData($customer, $shopId, $startDate = null, $endD
             'totalPaid' => $totalCredit,
             'balance' => $runningBalance,
             'transactionCount' => $ledger->count(),
+            'opening_balance' => $startDate ? round($openingBalance, 2) : 0,
+            'closing_balance' => round($runningBalance, 2),
             'totalDebit' => $totalDebit,
             'totalCredit' => $totalCredit,
         ],

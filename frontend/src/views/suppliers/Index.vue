@@ -11,6 +11,7 @@
       @add="openAddModal"
       @delete="bulkDelete"
       @print-ledger="openPrintLedger"
+      @view-ledger="openLedgerPage"
     />
 
     <!-- Filters -->
@@ -223,6 +224,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onActivated, computed, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useSupplierStore } from '@/stores/supplier';
 import { useToastStore } from '@/stores/toast';
 import { useShopStore } from '@/stores/shop';
@@ -309,6 +311,14 @@ const actions = computed(() => [
     class: 'add',
     event: 'add',
     requiresSelection: false,
+  },
+  {
+    key: 'view-ledger',
+    label: 'Ledger',
+    icon: '📒',
+    class: 'print',
+    event: 'view-ledger',
+    requiresSelection: true,
   },
   {
     key: 'print-ledger',
@@ -454,6 +464,15 @@ async function saveAddSupplier(data: any) {
 // ============================================================
 // ✅ PRINT LEDGER DEBUGGED FLOW
 // ============================================================
+const router = useRouter();
+function openLedgerPage() {
+  if (selectedIds.value.length !== 1) {
+    showToast('Please select one supplier to open the ledger', 'warning');
+    return;
+  }
+  router.push(`/dashboard/suppliers/${selectedIds.value[0]}/ledger`);
+}
+
 function openPrintLedger() {
 
   if (selectedIds.value.length === 0) {

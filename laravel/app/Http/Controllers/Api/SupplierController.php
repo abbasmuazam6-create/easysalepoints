@@ -179,8 +179,8 @@ public function ledger(Request $request, $id)
     try {
         $shop = $this->resolveShop($request);
 
-        // Fetch supplier regardless of soft deletes
-        $supplier = Supplier::withTrashed()->find($id);
+        // Fetch supplier regardless of soft deletes (only this shop's suppliers)
+        $supplier = Supplier::withTrashed()->when($shop, fn ($q) => $q->where('shop_id', $shop->id))->find($id);
 
         if (!$supplier) {
             return response()->json([
@@ -267,21 +267,38 @@ $description = $payment->payable_id || $payment->purchase_id
             ['created_at', 'asc']
         ])->values();
 
-        // 4. Calculate Running Balance
+        // 4. Calculate Running Balance (optional From / To dates: everything before From is the opening balance)
+        $from = $request->input('start_date');
+        $to = $request->input('end_date');
         $runningBalance = (float) ($supplier->opening_balance ?? 0);
         $processedTransactions = [];
+        $openingBalance = null;
+        $inPeriod = collect();
 
         foreach ($sortedLedger as $entry) {
+            if ($from && $entry['date'] && $entry['date'] < $from) {
+                $runningBalance += ($entry['debit'] - $entry['credit']);
+                continue;
+            }
+            if ($to && $entry['date'] && $entry['date'] > $to) {
+                continue;
+            }
+            if ($from && $openingBalance === null) {
+                $openingBalance = round($runningBalance, 2);
+            }
             $runningBalance += ($entry['debit'] - $entry['credit']);
-
             $entry['balance'] = round($runningBalance, 2);
             $entry['running_balance'] = round($runningBalance, 2);
             $processedTransactions[] = $entry;
+            $inPeriod->push($entry);
+        }
+        if ($from && $openingBalance === null) {
+            $openingBalance = round($runningBalance, 2);
         }
 
-        // 5. Calculate Summaries
-        $totalDebit = (float) $ledger->where('type', 'purchase')->sum('debit');
-        $totalCredit = (float) $ledger->where('type', 'payment')->sum('credit');
+        // 5. Calculate Summaries (for the period shown)
+        $totalDebit = (float) $inPeriod->where('type', 'purchase')->sum('debit');
+        $totalCredit = (float) $inPeriod->where('type', 'payment')->sum('credit');
 
         $summaryData = [
             'totalPurchases'   => round($totalDebit, 2),
@@ -290,6 +307,8 @@ $description = $payment->payable_id || $payment->purchase_id
             'transactionCount' => count($processedTransactions),
             'totalDebit'       => round($totalDebit, 2),
             'totalCredit'      => round($totalCredit, 2),
+            'opening_balance'  => $from ? $openingBalance : round((float) ($supplier->opening_balance ?? 0), 2),
+            'closing_balance'  => round($runningBalance, 2),
         ];
 
         return response()->json([

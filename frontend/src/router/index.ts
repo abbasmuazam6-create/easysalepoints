@@ -196,6 +196,12 @@ const router = createRouter({
   meta: { title: 'Customer Ledger' },
 },
 {
+  path: 'suppliers/:id/ledger',
+  name: 'SupplierLedger',
+  component: () => import('@/views/suppliers/SupplierLedger.vue'),
+  meta: { title: 'Supplier Ledger' },
+},
+{
   path: 'customers/:id/receipts',
   name: 'CustomerReceipts',
   component: () => import('@/views/customers/Receipts.vue'),
