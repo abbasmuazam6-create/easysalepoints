@@ -180,7 +180,9 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail('Could not save the order. Please try again.', 500);
         }
 
-        return $this->ok($order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']), 'Order saved - token ' . $order->token_label, 201);
+        $order = $order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']);
+        if ($order->status === 'paid') $this->auditPaid($request, $shop, $order);
+        return $this->ok($order, 'Order saved - token ' . $order->token_label, 201);
     }
 
     // ============================================================
@@ -286,7 +288,9 @@ class RestaurantOrderController extends RestaurantBaseController
             return $this->fail($e->getMessage());
         }
 
-        return $this->ok($order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']), 'Payment received');
+        $order = $order->fresh(['items', 'payments', 'user:id,name', 'paidByUser:id,name']);
+        $this->auditPaid($request, $shop, $order);
+        return $this->ok($order, 'Payment received');
     }
 
     /**
@@ -386,6 +390,7 @@ class RestaurantOrderController extends RestaurantBaseController
         }
 
         $fresh = Order::whereIn('id', $orders->pluck('id'))->with(['items', 'payments', 'user:id,name', 'paidByUser:id,name'])->orderBy('id')->get();
+        foreach ($fresh as $o) $this->auditPaid($request, $shop, $o);
         return $this->ok($fresh, $fresh->count() . ' bills paid');
     }
 
@@ -404,7 +409,8 @@ class RestaurantOrderController extends RestaurantBaseController
         $undoReceived = $request->boolean('undo_received');
 
         $order = Order::where('shop_id', $shop->id)->findOrFail($id);
-        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method', 'payment_reference', 'sale_id', 'paid_at']);
+        $before = $order->only(['status', 'total', 'paid_amount', 'payment_method', 'payment_reference', 'sale_id', 'paid_at', 'customer_name']);
+        $before['lines'] = $order->payments()->get()->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values()->all();
         $undone = 0.0;
 
         try {
@@ -434,7 +440,7 @@ class RestaurantOrderController extends RestaurantBaseController
         } catch (\RuntimeException $e) {
             return $this->fail($e->getMessage());
         }
-        $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason, 'udhaar_received_undone' => $undone]);
+        $this->audit($request, $shop, 'restaurant_order.payment_reverted', $order->fresh(), $before, ['reason' => $request->reason, 'udhaar_received_undone' => $undone, 'receipts' => $this->lastUndoneReceipts]);
 
         return $this->ok($order->fresh(['items', 'payments', 'user:id,name']), 'Payment reverted. The bill is open again.');
     }
@@ -1083,8 +1089,15 @@ class RestaurantOrderController extends RestaurantBaseController
     }
 
     /** Cancel the receipts of an udhaar entry: the amount goes back on the khata (same as Customer Receipts > Revert). */
+    /** Receipts cancelled by the last undo (for the payment history): amount, method, who took it, when. */
+    protected array $lastUndoneReceipts = [];
+
     protected function undoKhataReceipts(Sale $sale, float $received, $receipts): float
     {
+        $this->lastUndoneReceipts = $receipts->map(fn ($r) => [
+            'amount' => (float) $r->amount, 'method' => $r->payment_method, 'user_id' => $r->user_id,
+            'at' => optional($r->created_at)->toDateTimeString(),
+        ])->values()->all();
         foreach ($receipts as $r) {
             $r->delete();
         }
@@ -1124,8 +1137,21 @@ class RestaurantOrderController extends RestaurantBaseController
         } catch (\RuntimeException $e) {
             return $this->fail($e->getMessage());
         }
-        $this->audit($request, $shop, 'restaurant_order.udhaar_received_undone', $order, null, ['reason' => $request->reason, 'amount' => $undone]);
+        $this->audit($request, $shop, 'restaurant_order.udhaar_received_undone', $order, null, ['reason' => $request->reason, 'amount' => $undone, 'receipts' => $this->lastUndoneReceipts, 'customer' => $order->customer_name]);
         return $this->ok(['amount' => $undone], 'Rs ' . number_format($undone) . ' received is cancelled; it is back on the khata.');
+    }
+
+    /** Payment history: who received the payment and how it was split. */
+    protected function auditPaid(Request $request, Shop $shop, Order $order): void
+    {
+        $order->loadMissing('payments');
+        $this->audit($request, $shop, 'restaurant_order.paid', $order, null, [
+            'lines' => $order->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values()->all(),
+            'payment_method' => $order->payment_method,
+            'paid_amount' => (float) $order->paid_amount,
+            'change' => (float) $order->change_amount,
+            'customer' => $order->customer_name,
+        ]);
     }
 
     protected function audit(Request $request, Shop $shop, string $action, Order $order, ?array $before, array $extra = []): void

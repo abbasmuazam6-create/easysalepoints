@@ -658,4 +658,33 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
             ->assertOk()->assertJsonPath('data.status', 'open');
         $this->assertEquals($start - 800, $balance());
     }
+
+    public function test_payment_history_shows_who_paid_collected_and_reverted(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000);
+        $customerId = $this->makeCustomer($shopId);
+
+        $cash = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]], 'payment' => ['method' => 'cash']])->json('data');
+        $credit = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
+            'payment' => ['parts' => [['method' => 'cash', 'amount' => 400], ['method' => 'credit', 'amount' => 600]], 'customer_id' => $customerId],
+        ])->json('data');
+        $this->postJson('/api/customer-receipts/partial-pay', ['receiptPayments' => [['receiptId' => $credit['sale_id'], 'amount' => 250]], 'paymentMethod' => 'cash'])->assertOk();
+        $this->postJson("/api/restaurant/orders/{$cash['id']}/revert-payment", ['reason' => 'Paid by mistake'])->assertOk();
+
+        $h = $this->getJson('/api/restaurant/payment-history')->assertOk();
+        $types = collect($h->json('data.events'))->countBy('type');
+        $this->assertEquals(2, $types['paid']);
+        $this->assertEquals(1, $types['udhaar_collected']);
+        $this->assertEquals(1, $types['reverted']);
+        $this->assertEquals(1400, (float) $h->json('data.totals.received')); // 1000 cash + 400 cash part
+        $this->assertEquals(600, (float) $h->json('data.totals.udhaar_given'));
+        $this->assertEquals(250, (float) $h->json('data.totals.udhaar_collected'));
+        $reverted = collect($h->json('data.events'))->firstWhere('type', 'reverted');
+        $this->assertEquals('Paid by mistake', $reverted['note']);
+        $this->assertNotEquals('—', $reverted['by']);
+        $this->assertCount(1, $this->getJson('/api/restaurant/payment-history?type=udhaar_collected')->json('data.events'));
+    }
 }

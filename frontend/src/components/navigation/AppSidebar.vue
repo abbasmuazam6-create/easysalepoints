@@ -171,6 +171,7 @@ import RestaurantMenu from '@/views/restaurant/Menu.vue';
 import RestaurantReports from '@/views/restaurant/Reports.vue';
 import RestaurantBusinessReport from '@/views/restaurant/BusinessReport.vue';
 import RestaurantSettings from '@/views/restaurant/Settings.vue';
+import RestaurantPaymentHistory from '@/views/restaurant/PaymentHistory.vue';
 import StaffList from '@/views/staff/StaffList.vue';
 import StaffAttendance from '@/views/staff/Attendance.vue';
 import StaffSalaries from '@/views/staff/Salaries.vue';
@@ -433,6 +434,7 @@ const RESTAURANT_MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-house', path: '/dashboard', component: markRaw(DashboardSwitch) },
   { id: 'rest-pos', label: 'New Order (POS)', tabLabel: 'POS', icon: 'fa-solid fa-utensils', path: '/dashboard/restaurant/pos', component: markRaw(RestaurantPOS) },
   { id: 'rest-orders', label: 'Orders & Payments', tabLabel: 'Orders', icon: 'fa-solid fa-receipt', path: '/dashboard/restaurant/orders', component: markRaw(RestaurantOrders) },
+  { id: 'rest-payment-history', label: 'Payment History', tabLabel: 'Payment History', icon: 'fa-solid fa-clock-rotate-left', path: '/dashboard/restaurant/payment-history', component: markRaw(RestaurantPaymentHistory) },
   { id: 'rest-kitchen', label: 'Kitchen (KOT)', tabLabel: 'Kitchen', icon: 'fa-solid fa-fire-burner', path: '/dashboard/restaurant/kitchen', component: markRaw(RestaurantKitchen) },
   { id: 'rest-menu', label: 'Menu & Items', tabLabel: 'Menu', icon: 'fa-solid fa-book-open', path: '/dashboard/restaurant/menu', component: markRaw(RestaurantMenu) },
   INVENTORY_MENU_ITEM,
@@ -589,6 +591,7 @@ function hasPermissionForMenuItem(menuId: string): boolean {
         'rest-kitchen': 'restaurant-kitchen.view',
         'rest-menu': 'restaurant-menu.view',
         'rest-reports': 'restaurant-reports.view',
+        'rest-payment-history': 'restaurant-reports.view',
         'rest-business': 'restaurant-reports.view',
         'rest-settings': 'restaurant-settings.view',
         'staff-list': 'staff.view',

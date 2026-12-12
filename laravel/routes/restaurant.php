@@ -11,6 +11,7 @@
 
 use App\Http\Controllers\Api\Restaurant\RestaurantMenuController;
 use App\Http\Controllers\Api\Restaurant\RestaurantOrderController;
+use App\Http\Controllers\Api\Restaurant\RestaurantPaymentHistoryController;
 use App\Http\Controllers\Api\Restaurant\RestaurantReportController;
 use App\Http\Controllers\Api\Restaurant\RestaurantSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,7 @@ Route::prefix('restaurant')->group(function () {
 
     // Reports
     Route::middleware('permission:restaurant-reports.view')->get('/reports/summary', [RestaurantReportController::class, 'summary']);
+    Route::middleware('permission:restaurant-reports.view')->get('/payment-history', [RestaurantPaymentHistoryController::class, 'index']);
     Route::middleware('permission:restaurant-reports.view')->get('/reports/business', [RestaurantReportController::class, 'business']);
     Route::middleware('permission:restaurant-reports.view')->get('/reports/drawer', [RestaurantReportController::class, 'drawerCash']);
 });

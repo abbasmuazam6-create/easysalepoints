@@ -129,6 +129,7 @@ const router = createRouter({
         { path: 'restaurant/kitchen', name: 'RestaurantKitchen', component: () => import('@/views/restaurant/Kitchen.vue'), meta: { title: 'Kitchen' } },
         { path: 'restaurant/menu', name: 'RestaurantMenu', component: () => import('@/views/restaurant/Menu.vue'), meta: { title: 'Menu' } },
         { path: 'restaurant/reports', name: 'RestaurantReports', component: () => import('@/views/restaurant/Reports.vue'), meta: { title: 'Restaurant Reports' } },
+        { path: 'restaurant/payment-history', name: 'RestaurantPaymentHistory', component: () => import('@/views/restaurant/PaymentHistory.vue'), meta: { title: 'Payment History' } },
         { path: 'restaurant/business-report', name: 'RestaurantBusinessReport', component: () => import('@/views/restaurant/BusinessReport.vue'), meta: { title: 'Business Report' } },
         { path: 'restaurant/settings', name: 'RestaurantSettings', component: () => import('@/views/restaurant/Settings.vue'), meta: { title: 'Restaurant Settings' } },
         // STAFF MODULE
