@@ -113,11 +113,12 @@
     </AppModal>
 
     <!-- Pay -->
-    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="sm" @update:model-value="payOrder = null">
+    <AppModal :model-value="!!payOrder" :title="payOrder ? `Receive payment · Token #${payOrder.token_label}` : ''" size="lg" @update:model-value="payOrder = null">
       <template v-if="payOrder">
-        <div style="text-align: center; margin-bottom: 10px">
-          <div class="mp-muted">Amount due</div>
-          <div style="font-size: 26px; font-weight: 800">{{ fmt(payOrder.total) }}</div>
+        <div class="text-center rounded-2xl bg-emerald-50 border-2 border-emerald-100 py-4 mb-4">
+          <div class="text-sm font-semibold text-emerald-700 uppercase tracking-wide">Amount due</div>
+          <div class="text-5xl font-extrabold text-gray-900 mt-1">{{ fmt(payOrder.total) }}</div>
+          <div class="text-xs text-gray-500 mt-1">{{ payOrder.items?.length || 0 }} item(s){{ payOrder.table_label ? ' · ' + payOrder.table_label : '' }}{{ payOrder.customer_name ? ' · ' + payOrder.customer_name : '' }}</div>
         </div>
         <PaymentPanel
           ref="payPanel"
@@ -128,10 +129,11 @@
           :fmt="fmt"
           :customer-phone="payOrder.customer_phone"
           :customer-name="payOrder.customer_name"
+          @submit="confirmPay"
         />
       </template>
       <template #footer>
-        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay">Confirm &amp; print bill</button>
+        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" style="padding: 14px; font-size: 17px" :disabled="busy" @click="confirmPay"><i class="fa-solid fa-check"></i> Confirm &amp; print bill</button>
       </template>
     </AppModal>
 
@@ -360,7 +362,7 @@ function startPay(o: RestaurantOrder) {
 }
 
 async function confirmPay() {
-  if (!payOrder.value || !settings.value || !shop.value) return;
+  if (!payOrder.value || !settings.value || !shop.value || busy.value) return;
   busy.value = true;
   try {
     const payment = payPanel.value?.build();
