@@ -50,6 +50,7 @@ Route::prefix('restaurant')->group(function () {
     Route::middleware('permission:restaurant-orders.delete')->delete('/orders/{id}', [RestaurantOrderController::class, 'destroy'])->whereNumber('id');
     Route::middleware('permission:restaurant-orders.delete')->post('/orders/{id}/restore', [RestaurantOrderController::class, 'restore'])->whereNumber('id');
     Route::middleware('permission:restaurant-pos.view')->get('/riders', [RestaurantOrderController::class, 'riders']);
+    Route::middleware('permission:restaurant-pos.view')->get('/customers/search', [RestaurantOrderController::class, 'searchCustomers']);
     Route::middleware('permission:restaurant-pos.view')->post('/orders/{id}/printed', [RestaurantOrderController::class, 'markPrinted'])->whereNumber('id');
 
     // Kitchen (KOT queue)

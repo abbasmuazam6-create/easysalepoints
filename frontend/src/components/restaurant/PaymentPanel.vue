@@ -74,17 +74,21 @@
       </div>
     </template>
 
-    <!-- Udhaar customer -->
-    <div v-if="creditAmount > 0" class="space-y-2 p-2 rounded-lg bg-amber-50 border border-amber-200">
-      <div class="text-xs font-semibold text-amber-800"><i class="fa-solid fa-book mr-1"></i>{{ fmt(creditAmount) }} goes on this customer's khata</div>
-      <div class="grid grid-cols-2 gap-2">
-        <input v-model="custPhone" placeholder="Customer phone *" inputmode="tel" class="px-3 py-2 border border-amber-200 rounded-lg text-sm bg-white" @blur="lookup" />
-        <input v-model="custName" placeholder="Customer name" class="px-3 py-2 border border-amber-200 rounded-lg text-sm bg-white" />
+    <!-- Customer: needed for udhaar; optional for split payments (search saved customers, new numbers are saved) -->
+    <div v-if="creditAmount > 0 || split" class="space-y-2 p-2 rounded-lg border" :class="creditAmount > 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'">
+      <div class="text-xs font-semibold" :class="creditAmount > 0 ? 'text-amber-800' : 'text-gray-600'">
+        <template v-if="creditAmount > 0"><i class="fa-solid fa-book mr-1"></i>{{ fmt(creditAmount) }} goes on this customer's khata</template>
+        <template v-else><i class="fa-solid fa-user mr-1"></i>Customer (optional)</template>
       </div>
-      <div class="text-[11px]" :class="found ? 'text-emerald-700' : 'text-gray-500'">
-        <template v-if="found"><i class="fa-solid fa-user-check"></i> Saved customer {{ found.name }} · current khata {{ fmt(found.balance) }}</template>
-        <template v-else>New numbers are saved as a customer automatically. Collect later in Customers › Receipts or Orders › Udhaar.</template>
-      </div>
+      <CustomerSearchFields
+        v-model:phone="custPhone"
+        v-model:name="custName"
+        :phone-required="creditAmount > 0"
+        :input-class="creditAmount > 0 ? 'border-amber-200' : 'border-gray-200'"
+        :fmt="fmt"
+        :hint="creditAmount > 0 ? 'Type a name or phone to find the customer. New numbers are saved as a customer automatically; collect later in Customers › Receipts or Orders › Udhaar.' : undefined"
+        @picked="found = $event"
+      />
     </div>
 
     <p v-if="error" class="text-xs text-red-600">{{ error }}</p>
@@ -97,7 +101,8 @@
  * The parent calls build() to get the payload (or null with `error` set) when confirming.
  */
 import { ref, computed, watch } from 'vue';
-import { CREDIT_METHOD, restaurantApi, type PaymentPayload, type RestaurantOption } from '@/api/restaurant';
+import { CREDIT_METHOD, type PaymentPayload, type RestaurantOption } from '@/api/restaurant';
+import CustomerSearchFields from '@/components/restaurant/CustomerSearchFields.vue';
 
 const props = defineProps<{
   total: number;
@@ -159,20 +164,6 @@ function restInCash() {
   else addPart('cash', remaining.value);
 }
 
-async function lookup() {
-  found.value = null;
-  const digits = custPhone.value.replace(/\D+/g, '');
-  if (digits.length < 7) return;
-  try {
-    const d = (await restaurantApi.searchCustomers(digits.slice(-7))).data?.data;
-    const list: any[] = Array.isArray(d) ? d : d?.data || [];
-    found.value = list.find((c) => String(c.phone || '').replace(/\D+/g, '').slice(-10) === digits.slice(-10)) || null;
-    if (found.value && !custName.value) custName.value = found.value.name;
-  } catch {
-    /* only a convenience */
-  }
-}
-if (custPhone.value) lookup();
 watch(() => props.total, (t) => {
   if (!split.value && method.value === 'cash') cashReceived.value = Math.ceil(t);
 });
@@ -181,11 +172,12 @@ watch(() => props.total, (t) => {
 function build(): PaymentPayload | null {
   error.value = '';
   const credit = creditAmount.value > 0;
-  if (credit && custPhone.value.replace(/\D+/g, '').length < 7) {
-    error.value = 'Enter the customer phone number for udhaar.';
+  if (credit && !found.value && custPhone.value.replace(/\D+/g, '').length < 7) {
+    error.value = 'Pick a saved customer or enter the phone number for udhaar.';
     return null;
   }
-  const customer = credit ? { customer_phone: custPhone.value.trim(), customer_name: custName.value.trim() || null, customer_id: found.value?.id ?? null } : {};
+  const hasCustomer = !!found.value || custPhone.value.replace(/\D+/g, '').length >= 7;
+  const customer = credit || hasCustomer ? { customer_phone: custPhone.value.trim() || null, customer_name: custName.value.trim() || null, customer_id: found.value?.id ?? null } : {};
 
   if (!split.value) {
     if (method.value === 'cash' && change.value < 0) {

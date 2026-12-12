@@ -241,6 +241,7 @@ export const restaurantApi = {
     api.post(`/restaurant/orders/${id}/kitchen-status`, { kitchen_status }),
 
   // Customers (existing general module) for udhaar
+  searchRestaurantCustomers: (q: string) => api.get('/restaurant/customers/search', { params: { q } }),
   searchCustomers: (search: string) => api.get('/customers', { params: { search, per_page: 10 } }),
   createCustomer: (data: { name: string; phone?: string | null; address?: string | null }) => api.post('/customers', data),
 

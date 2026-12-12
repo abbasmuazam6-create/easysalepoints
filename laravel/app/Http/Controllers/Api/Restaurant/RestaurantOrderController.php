@@ -574,6 +574,26 @@ class RestaurantOrderController extends RestaurantBaseController
         return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'rider_id');
     }
 
+    /** Customer search for the POS and pay window: by name or phone (phone ignores spaces and dashes). */
+    public function searchCustomers(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+        $term = trim((string) $request->input('q', ''));
+        if (mb_strlen($term) < 2) return $this->ok([]);
+        $digits = preg_replace('/\D+/', '', $term);
+        $list = Customer::where('shop_id', $shop->id)
+            ->where(function ($w) use ($term, $digits) {
+                $w->where('name', 'like', '%' . $term . '%');
+                if (strlen($digits) >= 3) {
+                    $w->orWhereRaw("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '.', '') LIKE ?", ['%' . $digits . '%']);
+                }
+            })
+            ->orderBy('name')->limit(8)
+            ->get(['id', 'name', 'phone', 'address', 'balance']);
+        return $this->ok($list);
+    }
+
     /** Staff whose type is Rider (for the delivery rider list). */
     public function riders(Request $request)
     {
@@ -780,27 +800,33 @@ class RestaurantOrderController extends RestaurantBaseController
             $change = round($cashReceived - $cashPart, 2);
         }
 
+        // Customer typed or picked in the pay window: link it to the order (new phone numbers are saved
+        // as a customer), whether or not part of the bill goes on udhaar.
+        $customerId = (int) ($payment['customer_id'] ?? 0);
+        if ($customerId && !Customer::where('shop_id', $order->shop_id)->whereKey($customerId)->exists()) {
+            $customerId = 0;
+        }
+        if (!$customerId && !empty($payment['customer_phone'])) {
+            $linked = $this->customerAndRider($order->shop_id, [
+                'customer_phone' => $payment['customer_phone'],
+                'customer_name' => $payment['customer_name'] ?? $order->customer_name,
+                'customer_address' => $order->customer_address,
+            ]);
+            $customerId = (int) ($linked['customer_id'] ?? 0);
+        }
+        if ($customerId) {
+            $c = Customer::find($customerId);
+            $order->update([
+                'customer_id' => $customerId,
+                'customer_phone' => ($payment['customer_phone'] ?? null) ?: ($order->customer_phone ?: $c?->phone),
+                'customer_name' => ($payment['customer_name'] ?? null) ?: ($order->customer_name ?: $c?->name),
+            ]);
+        }
+
         // Udhaar part goes on the customer's khata
         $creditPart = (float) (collect($parts)->firstWhere('method', self::CREDIT)['amount'] ?? 0);
         $sale = null;
         if ($creditPart > 0) {
-            $customerId = (int) ($payment['customer_id'] ?? 0);
-            if (!$customerId && !empty($payment['customer_phone'])) {
-                // phone typed in the pay window: find the saved customer or save a new one
-                $linked = $this->customerAndRider($order->shop_id, [
-                    'customer_phone' => $payment['customer_phone'],
-                    'customer_name' => $payment['customer_name'] ?? $order->customer_name,
-                    'customer_address' => $order->customer_address,
-                ]);
-                $customerId = (int) ($linked['customer_id'] ?? 0);
-                if ($customerId) {
-                    $order->update([
-                        'customer_id' => $customerId,
-                        'customer_phone' => $order->customer_phone ?: $payment['customer_phone'],
-                        'customer_name' => $order->customer_name ?: ($payment['customer_name'] ?? null),
-                    ]);
-                }
-            }
             $sale = $this->applyCredit($order, $customerId, $userId, $creditPart);
         }
 

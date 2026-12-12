@@ -449,6 +449,28 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals('paid', $paid->json('data.status'));
     }
 
+    public function test_pay_window_customer_is_saved_and_searchable(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 500);
+        $o = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 2]]])->assertStatus(201);
+        $total = (float) $o->json('data.total');
+
+        // split between two methods, no udhaar: a new phone is still saved as a customer and linked
+        $this->postJson('/api/restaurant/orders/' . $o->json('data.id') . '/pay', ['payment' => [
+            'parts' => [['method' => 'cash', 'amount' => $total - 200], ['method' => 'card', 'amount' => 200, 'reference' => 'T1']],
+            'customer_phone' => '0300-1234567', 'customer_name' => 'Asad Khan',
+        ]])->assertOk();
+        $customer = \App\Models\Customer::where('shop_id', $shopId)->where('name', 'Asad Khan')->first();
+        $this->assertNotNull($customer);
+        $this->assertEquals($customer->id, \App\Models\Restaurant\Order::find($o->json('data.id'))->customer_id);
+
+        // search by part of the number (without the dash) and by name
+        $this->assertEquals('Asad Khan', $this->getJson('/api/restaurant/customers/search?q=3001234')->json('data.0.name'));
+        $this->assertEquals('Asad Khan', $this->getJson('/api/restaurant/customers/search?q=asad')->json('data.0.name'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');
