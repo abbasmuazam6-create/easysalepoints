@@ -72,7 +72,7 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(560, (float) $res->json('data.cost_total'));
     }
 
-    public function test_pay_requires_reference_for_qr_methods_and_full_amount(): void
+    public function test_pay_reference_is_optional_and_cash_must_cover_the_bill(): void
     {
         $shopId = $this->makeShop('restaurant');
         $this->actAsAdminFor($shopId);
@@ -83,8 +83,6 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
             'items' => [['menu_item_id' => $itemId, 'quantity' => 1]],
         ])->json('data.id');
 
-        $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'easypaisa']])
-            ->assertStatus(422);
         $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash', 'amount_received' => 500]])
             ->assertStatus(422);
         $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash', 'amount_received' => 1500]])
@@ -94,6 +92,10 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertEquals(500, (float) DB::table('restaurant_orders')->where('id', $orderId)->value('change_amount'));
         // Paying twice is refused
         $this->postJson("/api/restaurant/orders/{$orderId}/pay", ['payment' => ['method' => 'cash']])->assertStatus(422);
+
+        // Easypaisa without a transaction reference is accepted
+        $second = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])->json('data.id');
+        $this->postJson("/api/restaurant/orders/{$second}/pay", ['payment' => ['method' => 'easypaisa']])->assertOk()->assertJsonPath('data.status', 'paid');
     }
 
     public function test_sold_out_item_and_fractional_qty_are_refused(): void
@@ -352,10 +354,6 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
 
         // parts must cover the bill
         $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => ['parts' => [['method' => 'cash', 'amount' => 1000]]]])->assertStatus(422);
-        // JazzCash needs a reference
-        $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => ['parts' => [
-            ['method' => 'cash', 'amount' => 1000], ['method' => 'jazzcash', 'amount' => 1500],
-        ]]])->assertStatus(422);
 
         // cash 1000 (customer hands 1100) + JazzCash 500 + rest (1000) on udhaar for a new phone number
         $paid = $this->postJson("/api/restaurant/orders/{$id}/pay", ['payment' => [

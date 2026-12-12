@@ -113,12 +113,11 @@
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Payment methods</div>
           <table style="width: 100%; font-size: 12px">
-            <thead><tr class="mp-muted"><th style="text-align: left">On</th><th style="text-align: left">Label</th><th>Reference required</th><th></th></tr></thead>
+            <thead><tr class="mp-muted"><th style="text-align: left">On</th><th style="text-align: left">Label</th><th></th></tr></thead>
             <tbody>
               <tr v-for="(m, i) in form.payment_methods" :key="i">
                 <td><input v-model="m.active" type="checkbox" /></td>
                 <td><input v-model="m.label" class="mp-input" style="width: 100%" /></td>
-                <td style="text-align: center"><input v-model="m.requires_reference" type="checkbox" :disabled="m.key === 'cash'" /></td>
                 <td style="text-align: right"><button v-if="m.key !== 'cash'" class="mp-act mp-act-delete" @click="form.payment_methods.splice(i, 1)">✕</button></td>
               </tr>
             </tbody>
