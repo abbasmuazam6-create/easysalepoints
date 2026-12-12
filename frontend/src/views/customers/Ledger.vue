@@ -1,9 +1,9 @@
 <template>
-  <LedgerView kind="customer" :id="Number(route.params.id)" />
+  <LedgerTab kind="customer" :id="Number(route.params.id)" />
 </template>
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import LedgerView from '@/components/ledger/LedgerView.vue';
+import LedgerTab from '@/components/ledger/LedgerTab.vue';
 const route = useRoute();
 </script>

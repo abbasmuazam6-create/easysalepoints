@@ -295,6 +295,23 @@ $description = $payment->payable_id || $payment->purchase_id
         if ($from && $openingBalance === null) {
             $openingBalance = round($runningBalance, 2);
         }
+        // With a From date the printed ledger starts with the balance carried forward
+        if ($from) {
+            array_unshift($processedTransactions, [
+                'id' => 'opening',
+                'date' => $from,
+                'created_at' => null,
+                'type' => 'opening',
+                'reference' => '',
+                'description' => 'Opening Balance (before ' . \Illuminate\Support\Carbon::parse($from)->format('d M Y') . ')',
+                'debit' => 0.00,
+                'credit' => 0.00,
+                'amount' => 0.00,
+                'payment_method' => '',
+                'balance' => $openingBalance,
+                'running_balance' => $openingBalance,
+            ]);
+        }
 
         // 5. Calculate Summaries (for the period shown)
         $totalDebit = (float) $inPeriod->where('type', 'purchase')->sum('debit');
@@ -304,7 +321,7 @@ $description = $payment->payable_id || $payment->purchase_id
             'totalPurchases'   => round($totalDebit, 2),
             'totalPaid'        => round($totalCredit, 2),
             'balance'          => round($runningBalance, 2),
-            'transactionCount' => count($processedTransactions),
+            'transactionCount' => $inPeriod->count(),
             'totalDebit'       => round($totalDebit, 2),
             'totalCredit'      => round($totalCredit, 2),
             'opening_balance'  => $from ? $openingBalance : round((float) ($supplier->opening_balance ?? 0), 2),

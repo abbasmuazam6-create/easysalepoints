@@ -5,7 +5,7 @@
 import { markRaw } from 'vue';
 import type { Router } from 'vue-router';
 import { useTabStore } from '@/stores/tabs';
-import LedgerView from '@/components/ledger/LedgerView.vue';
+import LedgerTab from '@/components/ledger/LedgerTab.vue';
 
 export function openLedgerTab(router: Router, kind: 'customer' | 'supplier', party: { id: number; name?: string | null }): void {
   const tabStore = useTabStore();
@@ -18,9 +18,9 @@ export function openLedgerTab(router: Router, kind: 'customer' | 'supplier', par
       id,
       label: `Ledger · ${party.name || (kind === 'customer' ? 'Customer' : 'Supplier')}`,
       icon: 'fa-solid fa-book',
-      component: markRaw(LedgerView),
+      component: markRaw(LedgerTab),
       path,
-      props: { kind, id: party.id, tabId: id },
+      props: { kind, id: party.id, name: party.name || null, tabId: id },
     });
   }
   router.push(path);

@@ -1,5 +1,56 @@
 <template>
+  <!-- In a tab (inline): same design, dates, Save PDF and Print, without the pop-up -->
+  <div v-if="inline" class="ledger-page">
+      <div class="ledger-modal">
+      <!-- Dates (not part of the printed ledger) -->
+      <div class="sl-filter">
+        <label>From <input v-model="dateRange.startDate" type="date" @change="loadLedger" /></label>
+        <label>To <input v-model="dateRange.endDate" type="date" @change="loadLedger" /></label>
+        <button type="button" @click="setRange('month')">This month</button>
+        <button type="button" @click="setRange('last')">Last month</button>
+        <button type="button" @click="setRange('year')">This year</button>
+        <button type="button" @click="setRange('all')">All</button>
+        <span v-if="dateRange.startDate || dateRange.endDate" class="sl-period">Showing {{ dateRange.startDate || 'start' }} to {{ dateRange.endDate || 'today' }}</span>
+      </div>
+
+      <!-- Loading -->
+      <div v-if="loading" class="loading-state">
+        <div class="spinner"></div>
+        <span>Loading ledger data...</span>
+      </div>
+
+      <!-- Error -->
+      <div v-else-if="error" class="error-state">
+        <span class="error-icon">⚠️</span>
+        <p>{{ error }}</p>
+        <button class="btn-retry" @click="loadLedger">Retry</button>
+      </div>
+
+      <!-- Preview -->
+      <div v-else class="preview-container">
+        <SupplierLedgerPDF
+          ref="ledgerRef"
+          :supplier="displaySupplier"
+          :transactions="displayTransactions"
+          :summary="displaySummary"
+          :shop="shop"
+        />
+      </div>
+    </div>
+    <div class="ledger-page-actions">
+      <div class="footer-actions">
+      <button class="btn-close" @click="close">Close</button>
+      <button class="btn-save-pdf" :disabled="loading || !displayTransactions.length" @click="savePDF">
+         Save PDF
+      </button>
+      <button class="btn-print" :disabled="loading || !displayTransactions.length" @click="printLedger">
+         Print
+      </button>
+    </div>
+    </div>
+  </div>
   <AppModal
+    v-else
     :model-value="show"
     :title="`Ledger - ${supplierName}`"
     size="xl"
@@ -7,6 +58,17 @@
   >
     <template #body>
       <div class="ledger-modal">
+        <!-- Dates (not part of the printed ledger) -->
+        <div class="sl-filter">
+          <label>From <input v-model="dateRange.startDate" type="date" @change="loadLedger" /></label>
+          <label>To <input v-model="dateRange.endDate" type="date" @change="loadLedger" /></label>
+          <button type="button" @click="setRange('month')">This month</button>
+          <button type="button" @click="setRange('last')">Last month</button>
+          <button type="button" @click="setRange('year')">This year</button>
+          <button type="button" @click="setRange('all')">All</button>
+          <span v-if="dateRange.startDate || dateRange.endDate" class="sl-period">Showing {{ dateRange.startDate || 'start' }} to {{ dateRange.endDate || 'today' }}</span>
+        </div>
+
         <!-- Loading -->
         <div v-if="loading" class="loading-state">
           <div class="spinner"></div>
@@ -60,7 +122,20 @@ import { purchaseApi } from '@/api/purchases';
 const props = defineProps<{
   show: boolean;
   supplier: any;
+  inline?: boolean; // shown inside a tab instead of a pop-up
 }>();
+
+// From / To dates (empty = all). Before From = opening balance row.
+const dateRange = ref({ startDate: '', endDate: '' });
+const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function setRange(key: 'month' | 'last' | 'year' | 'all') {
+  const n = new Date();
+  if (key === 'month') dateRange.value = { startDate: isoDate(new Date(n.getFullYear(), n.getMonth(), 1)), endDate: isoDate(n) };
+  if (key === 'last') dateRange.value = { startDate: isoDate(new Date(n.getFullYear(), n.getMonth() - 1, 1)), endDate: isoDate(new Date(n.getFullYear(), n.getMonth(), 0)) };
+  if (key === 'year') dateRange.value = { startDate: isoDate(new Date(n.getFullYear(), 0, 1)), endDate: isoDate(n) };
+  if (key === 'all') dateRange.value = { startDate: '', endDate: '' };
+  loadLedger();
+}
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -137,7 +212,10 @@ async function loadLedger() {
 
   try {
     console.log('[DEBUG Modal] Dispatching purchaseApi.getSupplierLedger for ID:', supplierId);
-    const response = await purchaseApi.getSupplierLedger(supplierId);
+    const response = await purchaseApi.getSupplierLedger(supplierId, {
+      start_date: dateRange.value.startDate || undefined,
+      end_date: dateRange.value.endDate || undefined,
+    });
     console.log('[DEBUG Modal] Raw API Response:', response);
 
     if (response.data && (response.data.success || response.status === 200)) {
@@ -300,6 +378,16 @@ watch(
 </script>
 
 <style scoped>
+.ledger-page { display: flex; flex-direction: column; gap: 12px; padding: 12px; height: 100%; overflow: auto; }
+.ledger-page .preview-container { max-height: none; }
+.ledger-page-actions { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e5e7eb; padding: 10px 0 2px; }
+.sl-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; padding: 8px 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; }
+.sl-filter label { display: inline-flex; gap: 4px; align-items: center; color: #4b5563; }
+.sl-filter input { height: 28px; padding: 0 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; }
+.sl-filter button { height: 28px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; font-size: 12px; }
+.sl-filter button:hover { background: #f3f4f6; }
+.sl-period { margin-left: auto; color: #6b7280; }
+
 .ledger-modal {
   display: flex;
   flex-direction: column;

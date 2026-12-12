@@ -1,5 +1,43 @@
 <template>
+  <!-- In a tab (inline): same design, dates, Save PDF and Print, without the pop-up -->
+  <div v-if="inline" class="ledger-page">
+      <div class="ledger-modal">
+      <!-- Loading State -->
+      <div v-if="loading" class="loading-state">
+        <div class="spinner"></div>
+        <span>Loading ledger data...</span>
+      </div>
+
+      <!-- Error State -->
+      <div v-else-if="error" class="error-state">
+        <span class="error-icon">⚠️</span>
+        <p>{{ error }}</p>
+        <button class="btn-retry" @click="loadLedger">Retry</button>
+      </div>
+
+      <!-- PDF Preview -->
+      <div v-else class="preview-container">
+<CustomerLedgerPDF
+  ref="ledgerRef"
+  v-model="dateRange"
+  :customer="displayCustomer"
+  :transactions="displayTransactions"
+  :summary="displaySummary"
+  :shop="shop"
+  @filter-change="handleFilterChange"
+/>
+      </div>
+    </div>
+    <div class="ledger-page-actions">
+      <div class="footer-actions">
+      <button class="btn-close" @click="close">Close</button>
+      <button class="btn-save-pdf" @click="savePDF">Save PDF</button>
+      <button class="btn-print" @click="printLedger"> Print</button>
+    </div>
+    </div>
+  </div>
   <AppModal
+    v-else
     :model-value="show"
     :title="`Ledger - ${customerName}`"
     size="xl"
@@ -58,6 +96,7 @@ import api from '@/api';
 const props = defineProps<{
   show: boolean;
   customer: any;
+  inline?: boolean; // shown inside a tab instead of a pop-up
 }>();
 
 const emit = defineEmits<{
@@ -295,6 +334,10 @@ watch(
 </script>
 
 <style scoped>
+.ledger-page { display: flex; flex-direction: column; gap: 12px; padding: 12px; height: 100%; overflow: auto; }
+.ledger-page .preview-container { max-height: none; }
+.ledger-page-actions { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e5e7eb; padding: 10px 0 2px; }
+
 .ledger-modal {
   display: flex;
   flex-direction: column;

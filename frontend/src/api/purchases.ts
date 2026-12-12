@@ -22,8 +22,8 @@ export const purchaseApi = {
   partialPayPurchases: (data: { billPayments: { billId: number; amount: number }[]; paymentMethod: string; notes: string; payment_date?: string | null }) => 
     api.post('/purchases/partial-pay', data),
 
-  getSupplierLedger: (supplierId: number) =>
-    api.get(`/suppliers/${supplierId}/ledger`),
+  getSupplierLedger: (supplierId: number, params?: { start_date?: string; end_date?: string }) =>
+    api.get(`/suppliers/${supplierId}/ledger`, { params }),
   
   // ============================================================
   // BULK DELETE
