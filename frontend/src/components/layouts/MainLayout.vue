@@ -8,7 +8,7 @@
   </div>
 
   <!-- Main Layout -->
-  <div v-else class="flex h-screen bg-slate-50">
+  <div v-else class="flex h-screen bg-[#f4f6f8]">
     <!-- Sidebar -->
     <AppSidebar
       ref="sidebarRef"
@@ -63,16 +63,16 @@
     <!-- Main Content -->
     <div class="flex-1 flex flex-col overflow-hidden">
       <!-- Top Bar -->
-      <div class="bg-white border-b border-gray-200 flex items-center justify-between h-9 px-3 shadow-sm">
+      <div class="bg-white border-b border-gray-200 flex items-center justify-between h-9 px-4">
         <div class="flex items-center gap-3">
-          <span class="text-[10px] text-gray-400">{{ currentTabTitle }}</span>
+          <span class="text-sm font-semibold text-gray-800">{{ currentTabTitle }}</span>
         </div>
 <!-- Shop Dropdown -->
 <div class="flex items-center gap-3">
   <div class="relative shop-dropdown-container">
     <button
       @click="toggleShopDropdown"
-      class="flex items-center gap-1.5 px-2 py-0.5 text-xs text-gray-700 hover:bg-gray-100 rounded transition-colors border border-gray-200"
+      class="flex items-center gap-1.5 px-3 py-1 text-xs text-gray-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-100"
       :disabled="shopStore.loading"
     >
       <font-awesome-icon icon="fa-solid fa-store" class="text-emerald-600 text-xs" />
@@ -167,7 +167,7 @@
   </div>
 </div>
       <!-- Page Content -->
-      <div class="flex-1 overflow-y-auto p-3 bg-gray-50">
+      <div class="flex-1 overflow-y-auto p-3 bg-[#f4f6f8]">
         <component
           v-for="tab in tabs"
           :key="tab.id"
