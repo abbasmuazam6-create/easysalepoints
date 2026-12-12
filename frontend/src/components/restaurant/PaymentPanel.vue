@@ -54,7 +54,7 @@
       <section v-else-if="method !== CREDIT_METHOD" class="pp-sec">
         <div class="pp-head"><i class="fa-solid fa-hashtag"></i> Reference</div>
         <div class="pp-body">
-          <label class="pp-label">Transaction ID <span v-if="needsRef(method)" class="req">*</span></label>
+          <label class="pp-label">Transaction ID <span v-if="needsRef(method)" class="req">*</span><span v-else>(optional)</span></label>
           <input v-model="reference" placeholder="e.g. TID from the Easypaisa / JazzCash SMS" class="pp-in" @keydown.enter.prevent="emit('submit')" />
         </div>
       </section>
