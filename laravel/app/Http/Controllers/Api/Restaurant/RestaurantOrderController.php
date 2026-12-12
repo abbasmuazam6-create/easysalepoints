@@ -164,7 +164,7 @@ class RestaurantOrderController extends RestaurantBaseController
                     'ready_at' => empty($settings['kitchen_flow']) ? now() : null,
                 ] + $this->customerAndRider($shop->id, $data));
 
-                $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+                $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0), $this->chargeOverrides($data));
                 $this->assignStationTokens($order, $settings);
 
                 if (!empty($data['payment'])) {
@@ -233,7 +233,7 @@ class RestaurantOrderController extends RestaurantBaseController
                 }
 
                 $locked->items()->delete();
-                $this->writeItemsAndTotals($locked, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
+                $this->writeItemsAndTotals($locked, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0), $this->chargeOverrides($data));
                 $this->assignStationTokens($locked, $settings);
 
                 $hasNew = false;
@@ -566,6 +566,9 @@ class RestaurantOrderController extends RestaurantBaseController
             'rider_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:500',
             'discount_amount' => 'nullable|numeric|min:0',
+            // typed in by the cashier on this order (empty = worked out from Settings)
+            'service_charge_amount' => 'nullable|numeric|min:0|max:9999999',
+            'delivery_fee' => 'nullable|numeric|min:0|max:9999999',
             'items' => 'required|array|min:1|max:200',
             'items.*.menu_item_id' => 'required|integer',
             'items.*.quantity' => 'required|numeric|min:0.001|max:9999',
@@ -764,7 +767,16 @@ class RestaurantOrderController extends RestaurantBaseController
     }
 
     /** Re-price every line from the menu (server is the source of truth) and recompute totals. */
-    protected function writeItemsAndTotals(Order $order, Shop $shop, array $settings, array $lines, float $discount): void
+    /** Service charge / delivery fee typed on this order (null = use Settings). */
+    protected function chargeOverrides(array $data): array
+    {
+        return [
+            'service' => isset($data['service_charge_amount']) && $data['service_charge_amount'] !== null && $data['service_charge_amount'] !== '' ? round((float) $data['service_charge_amount'], 2) : null,
+            'delivery' => isset($data['delivery_fee']) && $data['delivery_fee'] !== null && $data['delivery_fee'] !== '' ? round((float) $data['delivery_fee'], 2) : null,
+        ];
+    }
+
+    protected function writeItemsAndTotals(Order $order, Shop $shop, array $settings, array $lines, float $discount, array $overrides = []): void
     {
         $ids = array_unique(array_map(fn ($l) => (int) $l['menu_item_id'], $lines));
         $menu = MenuItem::where('shop_id', $shop->id)->whereIn('id', $ids)->get()->keyBy('id');
@@ -828,9 +840,16 @@ class RestaurantOrderController extends RestaurantBaseController
         $afterDiscount = $subtotal - $discount;
         $servicePercent = $order->order_type === 'dine_in' ? (float) $settings['service_charge_percent'] : 0.0;
         $service = round($afterDiscount * $servicePercent / 100, 2);
+        if ($order->order_type === 'dine_in' && ($overrides['service'] ?? null) !== null) {
+            $service = $overrides['service'];
+            $servicePercent = 0.0; // typed amount: the bill shows "Service charge" without a %
+        }
         $taxPercent = (float) $settings['tax_percent'];
         $tax = round(($afterDiscount + $service) * $taxPercent / 100, 2);
         $deliveryFee = $order->order_type === 'delivery' ? (float) $settings['delivery_fee'] : 0.0;
+        if ($order->order_type === 'delivery' && ($overrides['delivery'] ?? null) !== null) {
+            $deliveryFee = $overrides['delivery'];
+        }
 
         $order->update([
             'subtotal' => round($subtotal, 2),

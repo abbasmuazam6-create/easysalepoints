@@ -164,6 +164,8 @@ export interface OrderPayload {
   rider_id?: number | null;
   notes?: string | null;
   discount_amount?: number;
+  service_charge_amount?: number | null; // typed on this order (null = from Settings)
+  delivery_fee?: number | null;
   items: Array<{ menu_item_id: number; quantity: number; amount?: number | null; notes?: string | null }>;
   payment?: PaymentPayload | null;
 }

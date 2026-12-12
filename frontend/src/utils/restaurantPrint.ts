@@ -220,7 +220,7 @@ function receiptHtml(
     <table class="tot">
       ${row('Subtotal', order.subtotal)}
       ${Number(order.discount_amount) > 0 ? row('Discount', -Number(order.discount_amount)) : ''}
-      ${Number(order.service_charge_amount) > 0 ? row(`Service charge (${num(order.service_charge_percent)}%)`, order.service_charge_amount) : ''}
+      ${Number(order.service_charge_amount) > 0 ? row(Number(order.service_charge_percent) > 0 ? `Service charge (${num(order.service_charge_percent)}%)` : 'Service charge', order.service_charge_amount) : ''}
       ${Number(order.tax_amount) > 0 ? row(`${esc(settings.tax_label || 'Tax')} (${num(order.tax_percent)}%)`, order.tax_amount) : ''}
       ${Number(order.delivery_fee) > 0 ? row('Delivery charges', order.delivery_fee) : ''}
     </table>

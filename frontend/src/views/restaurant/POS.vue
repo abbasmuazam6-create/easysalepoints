@@ -193,9 +193,21 @@
           <span>Discount</span>
           <input v-model.number="discount" type="number" min="0" class="w-24 text-right border border-gray-200 rounded px-2 py-0.5" />
         </div>
-        <div v-if="est.service > 0" class="flex justify-between text-gray-600"><span>Service ({{ settings?.service_charge_percent }}%)</span><span>{{ fmt(est.service) }}</span></div>
+        <div v-if="orderType === 'dine_in'" class="flex justify-between items-center text-gray-600">
+          <span>
+            Service<template v-if="serviceOverride === null && Number(settings?.service_charge_percent) > 0"> ({{ settings?.service_charge_percent }}%)</template>
+            <button v-if="serviceOverride !== null" type="button" class="ml-1 text-[11px] text-emerald-700 underline" title="Back to the Settings amount" @click="serviceOverride = null">auto</button>
+          </span>
+          <input :value="est.service" type="number" min="0" step="any" class="w-24 text-right border rounded px-2 py-0.5" :class="serviceOverride !== null ? 'border-amber-300 bg-amber-50' : 'border-gray-200'" @focus="($event.target as HTMLInputElement).select()" @input="serviceOverride = numOrNull(($event.target as HTMLInputElement).value)" />
+        </div>
         <div v-if="est.tax > 0" class="flex justify-between text-gray-600"><span>{{ settings?.tax_label || 'Tax' }} ({{ settings?.tax_percent }}%)</span><span>{{ fmt(est.tax) }}</span></div>
-        <div v-if="est.delivery > 0" class="flex justify-between text-gray-600"><span>Delivery</span><span>{{ fmt(est.delivery) }}</span></div>
+        <div v-if="orderType === 'delivery'" class="flex justify-between items-center text-gray-600">
+          <span>
+            Delivery
+            <button v-if="deliveryOverride !== null" type="button" class="ml-1 text-[11px] text-emerald-700 underline" title="Back to the Settings amount" @click="deliveryOverride = null">auto</button>
+          </span>
+          <input :value="est.delivery" type="number" min="0" step="any" class="w-24 text-right border rounded px-2 py-0.5" :class="deliveryOverride !== null ? 'border-amber-300 bg-amber-50' : 'border-gray-200'" @focus="($event.target as HTMLInputElement).select()" @input="deliveryOverride = numOrNull(($event.target as HTMLInputElement).value)" />
+        </div>
         <div class="flex justify-between text-lg font-bold text-gray-900 pt-1"><span>Total</span><span>{{ fmt(est.total) }}</span></div>
 
         <div v-if="settings?.cashier_can_change_copies" class="flex items-center gap-3 pt-2 text-xs text-gray-600">
@@ -467,6 +479,10 @@ async function loadRiders() {
   }
 }
 const discount = ref<number>(0);
+/** Service charge / delivery fee typed on this order; null = worked out from Settings. */
+const serviceOverride = ref<number | null>(null);
+const deliveryOverride = ref<number | null>(null);
+const numOrNull = (v: string) => (v === '' || isNaN(Number(v)) ? null : Math.max(0, Number(v)));
 const kotCopies = ref(1);
 const receiptCopies = ref(1);
 const saving = ref(false);
@@ -516,9 +532,11 @@ const est = computed(() => {
   const subtotal = cart.value.reduce((sum, l) => sum + lineAmount(l), 0);
   const disc = Math.min(Number(discount.value) || 0, subtotal);
   const after = subtotal - disc;
-  const service = orderType.value === 'dine_in' ? round2(after * (Number(settings.value?.service_charge_percent) || 0) / 100) : 0;
+  const service = orderType.value === 'dine_in'
+    ? serviceOverride.value ?? round2(after * (Number(settings.value?.service_charge_percent) || 0) / 100)
+    : 0;
   const tax = round2((after + service) * (Number(settings.value?.tax_percent) || 0) / 100);
-  const delivery = orderType.value === 'delivery' ? Number(settings.value?.delivery_fee) || 0 : 0;
+  const delivery = orderType.value === 'delivery' ? deliveryOverride.value ?? (Number(settings.value?.delivery_fee) || 0) : 0;
   return { subtotal, discount: disc, service, tax, delivery, total: round2(after + service + tax + delivery) };
 });
 
@@ -643,6 +661,8 @@ function resetCart() {
   customerFound.value = '';
   riderId.value = null;
   discount.value = 0;
+  serviceOverride.value = null;
+  deliveryOverride.value = null;
 
   kotCopies.value = settings.value?.kot_copies ?? 1;
   receiptCopies.value = settings.value?.receipt_copies ?? 1;
@@ -658,6 +678,12 @@ function loadOrderIntoCart(o: RestaurantOrder) {
   riderId.value = o.rider_id ?? null;
   customerFound.value = '';
   discount.value = Number(o.discount_amount) || 0;
+  // a charge typed on this order stays as typed; otherwise it follows Settings again
+  const svc = Number(o.service_charge_amount) || 0;
+  const svcAuto = round2((Number(o.subtotal) - Number(o.discount_amount || 0)) * (Number(settings.value?.service_charge_percent) || 0) / 100);
+  serviceOverride.value = o.order_type === 'dine_in' && Number(o.service_charge_percent || 0) === 0 && Math.abs(svc - svcAuto) > 0.009 ? svc : null;
+  const del = Number(o.delivery_fee) || 0;
+  deliveryOverride.value = o.order_type === 'delivery' && Math.abs(del - (Number(settings.value?.delivery_fee) || 0)) > 0.009 ? del : null;
   cart.value = o.items.map((it, i) => {
     const menu = items.value.find((m) => m.id === it.menu_item_id);
     return {
@@ -683,6 +709,8 @@ function buildPayload(): OrderPayload {
     customer_address: orderType.value === 'delivery' ? customerAddress.value || null : null,
     rider_id: orderType.value === 'delivery' ? riderId.value : null,
     discount_amount: Number(discount.value) || 0,
+    service_charge_amount: orderType.value === 'dine_in' ? serviceOverride.value : null,
+    delivery_fee: orderType.value === 'delivery' ? deliveryOverride.value : null,
     items: cart.value
       .filter((l) => Number(l.quantity) > 0)
       .map((l) => ({ menu_item_id: l.menuItemId, quantity: Number(l.quantity), amount: l.amount, notes: l.notes || null })),

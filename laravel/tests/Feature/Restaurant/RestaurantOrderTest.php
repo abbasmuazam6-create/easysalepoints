@@ -721,4 +721,29 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         // it shows in the payment history as udhaar collected (one line per bill: 600 + 200, then 1000)
         $this->assertCount(3, $this->getJson('/api/restaurant/payment-history?type=udhaar_collected')->json('data.events'));
     }
+
+    public function test_service_charge_and_delivery_fee_can_be_typed_on_an_order(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $itemId = $this->makeMenuItem($shopId, 1000);
+        $this->putJson('/api/restaurant/settings', ['service_charge_percent' => 10, 'delivery_fee' => 150, 'tax_percent' => 0])->assertOk();
+
+        // from Settings: 10% service, Rs 150 delivery
+        $dine = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])->json('data');
+        $this->assertEquals(100, (float) $dine['service_charge_amount']);
+        $this->assertEquals(1100, (float) $dine['total']);
+
+        // typed on the order
+        $dine2 = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'service_charge_amount' => 50, 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])->json('data');
+        $this->assertEquals(50, (float) $dine2['service_charge_amount']);
+        $this->assertEquals(1050, (float) $dine2['total']);
+
+        $del = $this->postJson('/api/restaurant/orders', ['order_type' => 'delivery', 'delivery_fee' => 0, 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])->json('data');
+        $this->assertEquals(0, (float) $del['delivery_fee']);
+        $this->assertEquals(1000, (float) $del['total']);
+
+        $del2 = $this->postJson('/api/restaurant/orders', ['order_type' => 'delivery', 'items' => [['menu_item_id' => $itemId, 'quantity' => 1]]])->json('data');
+        $this->assertEquals(150, (float) $del2['delivery_fee']);
+    }
 }
