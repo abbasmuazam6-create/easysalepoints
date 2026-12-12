@@ -890,7 +890,13 @@ class RestaurantOrderController extends RestaurantBaseController
                 : 'Payments are ' . number_format(-$left, 2) . ' more than the bill total.');
         }
 
-        // Transaction reference (Easypaisa / JazzCash TID etc.) is optional: saved when given
+        foreach ($parts as $p) {
+            if ($p['method'] === self::CREDIT) continue;
+            $method = collect($settings['payment_methods'])->firstWhere('key', $p['method']);
+            if ($method && !empty($method['requires_reference']) && empty($p['reference'])) {
+                throw new \RuntimeException('Please enter the transaction reference for ' . $method['label'] . '.');
+            }
+        }
 
         // Cash handed over (for change): only the cash part can give change
         $cashPart = (float) (collect($parts)->firstWhere('method', 'cash')['amount'] ?? 0);

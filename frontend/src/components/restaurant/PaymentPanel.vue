@@ -54,7 +54,7 @@
       <section v-else-if="method !== CREDIT_METHOD" class="pp-sec">
         <div class="pp-head"><i class="fa-solid fa-hashtag"></i> Reference</div>
         <div class="pp-body">
-          <label class="pp-label">Transaction ID (optional)</label>
+          <label class="pp-label">Transaction ID <span v-if="needsRef(method)" class="req">*</span></label>
           <input v-model="reference" placeholder="e.g. TID from the Easypaisa / JazzCash SMS" class="pp-in" @keydown.enter.prevent="emit('submit')" />
         </div>
       </section>
@@ -82,7 +82,7 @@
                 </td>
                 <td><input v-model.number="p.amount" type="number" min="0" inputmode="decimal" class="pp-in strong r" @focus="selectAll" @input="onAmountTyped(i)" /></td>
                 <td>
-                  <input v-if="p.method !== 'cash' && p.method !== CREDIT_METHOD" v-model="p.reference" placeholder="Reference (optional)" class="pp-in" />
+                  <input v-if="p.method !== 'cash' && p.method !== CREDIT_METHOD" v-model="p.reference" :placeholder="needsRef(p.method) ? 'Reference *' : 'Reference (optional)'" class="pp-in" />
                   <span v-else-if="i === 0 && autoFirst && parts.length > 1" class="pp-hint">balances the bill</span>
                   <span v-else class="pp-hint">—</span>
                 </td>
@@ -200,6 +200,7 @@ const error = ref('');
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const selectAll = (e: Event) => setTimeout(() => (e.target as HTMLInputElement).select(), 0);
+const needsRef = (key: string) => !!props.methods.find((m) => m.key === key)?.requires_reference;
 
 const covered = computed(() => r2(parts.value.reduce((t, p) => t + (Number(p.amount) || 0), 0)));
 const remaining = computed(() => r2(props.total - covered.value));
@@ -287,6 +288,10 @@ function build(): PaymentPayload | null {
       error.value = 'Cash received is less than the bill.';
       return null;
     }
+    if (method.value !== 'cash' && method.value !== CREDIT_METHOD && needsRef(method.value) && !reference.value.trim()) {
+      error.value = 'Enter the transaction reference.';
+      return null;
+    }
     return { method: method.value, reference: reference.value.trim() || null, amount_received: method.value === 'cash' ? Number(cashReceived.value) || null : null, ...customer };
   }
 
@@ -297,6 +302,11 @@ function build(): PaymentPayload | null {
   }
   if (Math.abs(remaining.value) >= 0.01) {
     error.value = remaining.value > 0 ? `Still ${props.fmt(remaining.value)} to cover: add a payment or put the rest on udhaar.` : 'Payments are more than the bill.';
+    return null;
+  }
+  const missingRef = list.find((p) => p.method !== 'cash' && p.method !== CREDIT_METHOD && needsRef(p.method) && !String(p.reference || '').trim());
+  if (missingRef) {
+    error.value = 'Enter the reference for ' + (props.methods.find((m) => m.key === missingRef.method)?.label || missingRef.method) + '.';
     return null;
   }
   if (cashPart.value > 0 && Number(cashReceived.value) > 0 && change.value < 0) {
