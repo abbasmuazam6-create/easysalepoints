@@ -7,7 +7,7 @@
         inputmode="tel"
         autocomplete="off"
         class="px-3 rounded-lg border bg-white"
-        :class="[inputClass, large ? 'py-3 text-base border-2 rounded-xl' : 'py-2 text-sm']"
+        :class="[inputClass, large ? 'py-3 text-base border-2 rounded-xl' : compact ? 'h-[30px] py-0 text-xs rounded-md' : 'py-2 text-sm']"
         @input="onType('phone', ($event.target as HTMLInputElement).value)"
         @focus="focused = true"
         @blur="onBlur"
@@ -18,7 +18,7 @@
         placeholder="Customer name"
         autocomplete="off"
         class="px-3 rounded-lg border bg-white"
-        :class="[inputClass, large ? 'py-3 text-base border-2 rounded-xl' : 'py-2 text-sm']"
+        :class="[inputClass, large ? 'py-3 text-base border-2 rounded-xl' : compact ? 'h-[30px] py-0 text-xs rounded-md' : 'py-2 text-sm']"
         @input="onType('name', ($event.target as HTMLInputElement).value)"
         @focus="focused = true"
         @blur="onBlur"
@@ -74,8 +74,10 @@ const props = withDefaults(defineProps<{
   inputClass?: string;
   fmt?: (v: any) => string;
   large?: boolean;
+  compact?: boolean;
 }>(), {
   large: false,
+  compact: false,
   phoneRequired: false,
   hint: 'Type a name or phone to find a saved customer. New numbers are saved automatically.',
   inputClass: 'border-gray-200',

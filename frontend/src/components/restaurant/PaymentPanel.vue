@@ -1,132 +1,157 @@
 <template>
-  <div class="space-y-3 text-sm">
-    <!-- Mode -->
-    <div class="inline-flex bg-gray-100 p-1 rounded-lg">
-      <button type="button" class="px-4 py-1.5 rounded-md font-medium" :class="!split ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-800'" @click="setSplit(false)">
-        <i class="fa-solid fa-wallet mr-1"></i>One method
-      </button>
-      <button type="button" class="px-4 py-1.5 rounded-md font-medium" :class="split ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-800'" @click="setSplit(true)">
-        <i class="fa-solid fa-layer-group mr-1"></i>Split / part udhaar
-      </button>
-    </div>
+  <div class="pp">
+    <!-- 1. How is the bill paid -->
+    <section class="pp-sec">
+      <div class="pp-head"><i class="fa-solid fa-list-check"></i> How is it paid?</div>
+      <div class="pp-body">
+        <div class="pp-seg">
+          <button type="button" :class="{ on: !split }" @click="setSplit(false)"><i class="fa-solid fa-wallet"></i> One method</button>
+          <button type="button" :class="{ on: split }" @click="setSplit(true)"><i class="fa-solid fa-layer-group"></i> Split / part udhaar</button>
+        </div>
+      </div>
+    </section>
 
-    <!-- ONE METHOD -->
+    <!-- 2a. ONE METHOD -->
     <template v-if="!split">
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="m in methods"
-          :key="m.key"
-          type="button"
-          class="px-3 py-2 rounded-lg border font-medium"
-          :class="method === m.key ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-700 hover:bg-gray-50'"
-          @click="method = m.key"
-        ><i :class="iconFor(m.key)" class="mr-1.5"></i>{{ m.label }}</button>
-        <button
-          v-if="allowCredit"
-          type="button"
-          class="px-3 py-2 rounded-lg border font-medium"
-          :class="method === CREDIT_METHOD ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-700 hover:bg-gray-50'"
-          @click="method = CREDIT_METHOD"
-        ><i class="fa-solid fa-book mr-1.5"></i>Udhaar</button>
-      </div>
-
-      <div v-if="method === 'cash'" class="grid sm:grid-cols-2 gap-3 items-start">
-        <div class="space-y-2">
-          <label class="block text-gray-600">Cash received</label>
-          <input v-model.number="cashReceived" type="number" min="0" inputmode="decimal" class="w-full text-xl font-bold px-3 py-2 border border-gray-300 rounded-lg focus:border-emerald-500 focus:outline-none" @focus="selectAll" @input="cashTouched = true" @keydown.enter.prevent="emit('submit')" />
-          <div class="flex gap-1.5 flex-wrap">
-            <button v-for="q in quickCash(cashPart)" :key="q" type="button" class="px-2.5 py-1 text-xs rounded-full" :class="Number(cashReceived) === q ? 'bg-emerald-600 text-white' : 'bg-gray-100 hover:bg-gray-200'" @click="setCash(q)">{{ fmt(q) }}</button>
+      <section class="pp-sec">
+        <div class="pp-head"><i class="fa-solid fa-credit-card"></i> Method</div>
+        <div class="pp-body">
+          <div class="pp-chips">
+            <button v-for="m in methods" :key="m.key" type="button" class="pp-chip" :class="{ on: method === m.key }" @click="method = m.key">
+              <i :class="iconFor(m.key)"></i> {{ m.label }}
+            </button>
+            <button v-if="allowCredit" type="button" class="pp-chip amber" :class="{ on: method === CREDIT_METHOD }" @click="method = CREDIT_METHOD">
+              <i class="fa-solid fa-book"></i> Udhaar
+            </button>
           </div>
         </div>
-        <div class="rounded-lg px-3 py-2 sm:mt-6" :class="change < 0 ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-800'">
-          <div class="text-xs">{{ change < 0 ? 'Short by' : 'Change to return' }}</div>
-          <div class="text-2xl font-bold">{{ fmt(Math.abs(change)) }}</div>
+      </section>
+
+      <section v-if="method === 'cash'" class="pp-sec">
+        <div class="pp-head"><i class="fa-solid fa-money-bill-wave"></i> Cash</div>
+        <div class="pp-body">
+          <div class="pp-row3">
+            <div>
+              <label class="pp-label">Bill</label>
+              <div class="pp-static">{{ fmt(total) }}</div>
+            </div>
+            <div>
+              <label class="pp-label">Cash received</label>
+              <input v-model.number="cashReceived" type="number" min="0" inputmode="decimal" class="pp-in strong" @focus="selectAll" @input="cashTouched = true" @keydown.enter.prevent="emit('submit')" />
+            </div>
+            <div>
+              <label class="pp-label">{{ change < 0 ? 'Short by' : 'Change' }}</label>
+              <div class="pp-static" :class="change < 0 ? 'bad' : 'good'">{{ fmt(Math.abs(change)) }}</div>
+            </div>
+          </div>
+          <div class="pp-chips" style="margin-top: 6px">
+            <span class="pp-hint">Quick:</span>
+            <button v-for="q in quickCash(cashPart)" :key="q" type="button" class="pp-chip xs" :class="{ on: Number(cashReceived) === q }" @click="setCash(q)">{{ fmt(q) }}</button>
+          </div>
         </div>
-      </div>
-      <div v-else-if="method !== CREDIT_METHOD" class="space-y-1">
-        <label class="block text-gray-600">Transaction reference <span v-if="needsRef(method)" class="text-red-600">*</span></label>
-        <input v-model="reference" placeholder="e.g. TID from the Easypaisa / JazzCash SMS" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-emerald-500 focus:outline-none" @keydown.enter.prevent="emit('submit')" />
-      </div>
+      </section>
+
+      <section v-else-if="method !== CREDIT_METHOD" class="pp-sec">
+        <div class="pp-head"><i class="fa-solid fa-hashtag"></i> Reference</div>
+        <div class="pp-body">
+          <label class="pp-label">Transaction ID <span v-if="needsRef(method)" class="req">*</span></label>
+          <input v-model="reference" placeholder="e.g. TID from the Easypaisa / JazzCash SMS" class="pp-in" @keydown.enter.prevent="emit('submit')" />
+        </div>
+      </section>
     </template>
 
-    <!-- SPLIT -->
+    <!-- 2b. SPLIT -->
     <template v-else>
-      <table class="w-full">
-        <thead>
-          <tr class="text-xs text-gray-500 text-left">
-            <th class="font-medium pb-1 w-[34%]">Method</th>
-            <th class="font-medium pb-1 w-[26%] text-right pr-1">Amount</th>
-            <th class="font-medium pb-1">Reference</th>
-            <th class="w-8"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(p, i) in parts" :key="i">
-            <td class="pr-2 py-1">
-              <select v-model="p.method" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg" :class="p.method === CREDIT_METHOD ? 'bg-amber-50 border-amber-300' : 'bg-white'">
-                <option v-for="m in methods" :key="m.key" :value="m.key">{{ m.label }}</option>
-                <option v-if="allowCredit" :value="CREDIT_METHOD">Udhaar (khata)</option>
-              </select>
-            </td>
-            <td class="pr-2 py-1">
-              <input v-model.number="p.amount" type="number" min="0" inputmode="decimal" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg font-semibold text-right focus:border-emerald-500 focus:outline-none" @focus="selectAll" @input="onAmountTyped(i)" />
-            </td>
-            <td class="pr-2 py-1">
-              <input v-if="p.method !== 'cash' && p.method !== CREDIT_METHOD" v-model="p.reference" :placeholder="needsRef(p.method) ? 'Reference *' : 'Reference (optional)'" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg" />
-              <span v-else-if="i === 0 && autoFirst && parts.length > 1" class="text-xs text-gray-400">balances the bill</span>
-            </td>
-            <td class="py-1 text-center">
-              <button v-if="parts.length > 1" type="button" class="text-gray-400 hover:text-red-600" title="Remove" @click="removePart(i)"><i class="fa-solid fa-xmark"></i></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="flex gap-2 flex-wrap">
-        <button type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 hover:bg-gray-50" @click="addPart()"><i class="fa-solid fa-plus mr-1"></i>Add payment</button>
-        <button v-if="allowCredit && remaining > 0.009" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" @click="restOnUdhaar">
-          <i class="fa-solid fa-book mr-1"></i>Rest on udhaar ({{ fmt(remaining) }})
-        </button>
-        <button v-if="remaining > 0.009" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" @click="restInCash">
-          <i class="fa-solid fa-money-bill-wave mr-1"></i>Rest in cash ({{ fmt(remaining) }})
-        </button>
-      </div>
+      <section class="pp-sec">
+        <div class="pp-head">
+          <i class="fa-solid fa-layer-group"></i> Payments
+          <span class="pp-head-right">Bill {{ fmt(total) }}</span>
+        </div>
+        <div class="pp-body" style="padding: 0">
+          <table class="pp-table">
+            <thead>
+              <tr><th style="width: 34%">Method</th><th style="width: 24%" class="r">Amount</th><th>Reference</th><th style="width: 28px"></th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="(p, i) in parts" :key="i">
+                <td>
+                  <select v-model="p.method" class="pp-in" :class="{ amber: p.method === CREDIT_METHOD }">
+                    <option v-for="m in methods" :key="m.key" :value="m.key">{{ m.label }}</option>
+                    <option v-if="allowCredit" :value="CREDIT_METHOD">Udhaar (khata)</option>
+                  </select>
+                </td>
+                <td><input v-model.number="p.amount" type="number" min="0" inputmode="decimal" class="pp-in strong r" @focus="selectAll" @input="onAmountTyped(i)" /></td>
+                <td>
+                  <input v-if="p.method !== 'cash' && p.method !== CREDIT_METHOD" v-model="p.reference" :placeholder="needsRef(p.method) ? 'Reference *' : 'Reference (optional)'" class="pp-in" />
+                  <span v-else-if="i === 0 && autoFirst && parts.length > 1" class="pp-hint">balances the bill</span>
+                  <span v-else class="pp-hint">—</span>
+                </td>
+                <td class="c">
+                  <button v-if="parts.length > 1" type="button" class="pp-x" title="Remove" @click="removePart(i)"><i class="fa-solid fa-xmark"></i></button>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr :class="Math.abs(remaining) < 0.01 ? 'ok' : 'off'">
+                <td>Entered {{ fmt(covered) }}</td>
+                <td colspan="3" class="r">
+                  <i :class="Math.abs(remaining) < 0.01 ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation'"></i>
+                  {{ Math.abs(remaining) < 0.01 ? 'Fully covered' : remaining > 0 ? 'Still to cover ' + fmt(remaining) : 'More than the bill by ' + fmt(-remaining) }}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+          <div class="pp-tools">
+            <button type="button" class="pp-btn" @click="addPart()"><i class="fa-solid fa-plus"></i> Add payment</button>
+            <button v-if="remaining > 0.009" type="button" class="pp-btn green" @click="restInCash"><i class="fa-solid fa-money-bill-wave"></i> Rest in cash ({{ fmt(remaining) }})</button>
+            <button v-if="allowCredit && remaining > 0.009" type="button" class="pp-btn amber" @click="restOnUdhaar"><i class="fa-solid fa-book"></i> Rest on udhaar ({{ fmt(remaining) }})</button>
+          </div>
+        </div>
+      </section>
 
-      <div class="grid sm:grid-cols-2 gap-3 items-start">
-        <div class="flex justify-between items-center rounded-lg px-3 py-2" :class="Math.abs(remaining) < 0.01 ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'">
-          <span>{{ Math.abs(remaining) < 0.01 ? 'Fully covered' : remaining > 0 ? 'Still to cover' : 'More than the bill by' }}</span>
-          <span class="text-lg font-bold">{{ fmt(Math.abs(remaining)) }}</span>
+      <section v-if="cashPart > 0" class="pp-sec">
+        <div class="pp-head"><i class="fa-solid fa-money-bill-wave"></i> Cash &amp; change</div>
+        <div class="pp-body">
+          <div class="pp-row3">
+            <div>
+              <label class="pp-label">Cash part</label>
+              <div class="pp-static">{{ fmt(cashPart) }}</div>
+            </div>
+            <div>
+              <label class="pp-label">Cash handed over</label>
+              <input v-model.number="cashReceived" type="number" min="0" inputmode="decimal" class="pp-in strong" @focus="selectAll" @input="cashTouched = true" @keydown.enter.prevent="emit('submit')" />
+            </div>
+            <div>
+              <label class="pp-label">{{ change < 0 ? 'Short by' : 'Change' }}</label>
+              <div class="pp-static" :class="change < 0 ? 'bad' : 'good'">{{ fmt(Math.abs(change)) }}</div>
+            </div>
+          </div>
+          <div class="pp-chips" style="margin-top: 6px">
+            <span class="pp-hint">Quick:</span>
+            <button v-for="q in quickCash(cashPart)" :key="q" type="button" class="pp-chip xs" :class="{ on: Number(cashReceived) === q }" @click="setCash(q)">{{ fmt(q) }}</button>
+          </div>
         </div>
-        <div v-if="cashPart > 0" class="rounded-lg border border-gray-200 px-3 py-2 space-y-1.5">
-          <div class="flex items-center gap-2">
-            <label class="text-gray-600 whitespace-nowrap">Cash handed over</label>
-            <input v-model.number="cashReceived" type="number" min="0" inputmode="decimal" class="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg font-semibold text-right focus:border-emerald-500 focus:outline-none" @focus="selectAll" @input="cashTouched = true" @keydown.enter.prevent="emit('submit')" />
-          </div>
-          <div class="flex gap-1.5 flex-wrap">
-            <button v-for="q in quickCash(cashPart)" :key="q" type="button" class="px-2 py-0.5 text-xs rounded-full" :class="Number(cashReceived) === q ? 'bg-emerald-600 text-white' : 'bg-gray-100 hover:bg-gray-200'" @click="setCash(q)">{{ fmt(q) }}</button>
-          </div>
-          <div class="flex justify-between text-sm" :class="change < 0 ? 'text-red-600' : 'text-green-700'">
-            <span>Cash part {{ fmt(cashPart) }} · {{ change < 0 ? 'short by' : 'change' }}</span>
-            <b>{{ fmt(Math.abs(change)) }}</b>
-          </div>
-        </div>
-      </div>
+      </section>
     </template>
 
-    <!-- Udhaar customer: search saved customers by name or phone; a new number is saved as a customer -->
-    <div v-if="creditAmount > 0" class="space-y-1.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200">
-      <div class="text-xs font-semibold text-amber-800"><i class="fa-solid fa-book mr-1"></i>{{ fmt(creditAmount) }} goes on this customer's khata</div>
-      <CustomerSearchFields
-        v-model:phone="custPhone"
-        v-model:name="custName"
-        phone-required
-        input-class="border-amber-200"
-        :fmt="fmt"
-        hint="Type a name or phone to find the customer. New numbers are saved as a customer automatically; collect later in Customers › Receipts or Orders › Udhaar."
-        @picked="found = $event"
-      />
-    </div>
+    <!-- 3. Udhaar customer -->
+    <section v-if="creditAmount > 0" class="pp-sec amber">
+      <div class="pp-head"><i class="fa-solid fa-book"></i> Udhaar customer <span class="pp-head-right">{{ fmt(creditAmount) }} on khata</span></div>
+      <div class="pp-body">
+        <CustomerSearchFields
+          v-model:phone="custPhone"
+          v-model:name="custName"
+          phone-required
+          compact
+          input-class="border-amber-200"
+          :fmt="fmt"
+          hint="Type a name or phone to find the customer. New numbers are saved as a customer automatically."
+          @picked="found = $event"
+        />
+      </div>
+    </section>
 
-    <p v-if="error" class="text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"><i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ error }}</p>
+    <p v-if="error" class="pp-error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</p>
   </div>
 </template>
 
@@ -297,3 +322,59 @@ function build(): PaymentPayload | null {
 
 defineExpose({ build });
 </script>
+
+<style scoped>
+.pp { display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; color: #1f2937; }
+.pp-sec { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; overflow: hidden; }
+.pp-sec.amber { border-color: #fcd34d; background: #fffbeb; }
+.pp-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f9fafb; border-bottom: 1px solid #eef0f3; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #4b5563; }
+.pp-sec.amber .pp-head { background: #fef3c7; border-bottom-color: #fde68a; color: #92400e; }
+.pp-head i { font-size: 11px; opacity: 0.8; }
+.pp-head-right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; color: #374151; }
+.pp-body { padding: 10px; }
+
+.pp-seg { display: inline-flex; background: #f3f4f6; border-radius: 8px; padding: 2px; }
+.pp-seg button { padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #6b7280; display: inline-flex; gap: 5px; align-items: center; }
+.pp-seg button.on { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 12px; font-weight: 500; color: #374151; background: #fff; }
+.pp-chip:hover { background: #f9fafb; }
+.pp-chip.on { border-color: #059669; background: #ecfdf5; color: #065f46; }
+.pp-chip.amber.on { border-color: #d97706; background: #fffbeb; color: #92400e; }
+.pp-chip.xs { padding: 2px 8px; font-size: 11px; border-radius: 999px; }
+.pp-chip.xs.on { background: #059669; color: #fff; border-color: #059669; }
+
+.pp-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.pp-label { display: block; font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+.req { color: #dc2626; }
+.pp-in { width: 100%; height: 30px; padding: 0 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12.5px; background: #fff; }
+.pp-in:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15); }
+.pp-in.strong { font-weight: 700; }
+.pp-in.r { text-align: right; }
+.pp-in.amber { background: #fffbeb; border-color: #fcd34d; }
+.pp-static { height: 30px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; background: #f3f4f6; font-weight: 700; }
+.pp-static.good { background: #ecfdf5; color: #047857; }
+.pp-static.bad { background: #fef2f2; color: #b91c1c; }
+.pp-hint { font-size: 11px; color: #9ca3af; }
+
+.pp-table { width: 100%; border-collapse: collapse; }
+.pp-table th { font-size: 10.5px; font-weight: 600; color: #6b7280; text-align: left; padding: 6px 8px 4px; text-transform: uppercase; letter-spacing: 0.02em; }
+.pp-table td { padding: 3px 4px; }
+.pp-table td:first-child { padding-left: 8px; }
+.pp-table th.r, .pp-table td.r { text-align: right; }
+.pp-table td.c { text-align: center; }
+.pp-table tfoot td { font-size: 12px; font-weight: 600; padding: 6px 10px; border-top: 1px solid #eef0f3; }
+.pp-table tfoot tr.ok td { background: #f0fdf4; color: #15803d; }
+.pp-table tfoot tr.off td { background: #fef2f2; color: #b91c1c; }
+.pp-x { width: 24px; height: 24px; border-radius: 6px; color: #9ca3af; }
+.pp-x:hover { color: #dc2626; background: #fef2f2; }
+
+.pp-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid #eef0f3; }
+.pp-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: #374151; background: #fff; }
+.pp-btn:hover { background: #f9fafb; }
+.pp-btn.green { border-color: #6ee7b7; background: #ecfdf5; color: #065f46; }
+.pp-btn.amber { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+
+.pp-error { font-size: 12px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 6px 10px; }
+</style>

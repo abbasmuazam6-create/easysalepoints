@@ -115,34 +115,40 @@
 
     <!-- Pay: one or several selected unpaid bills, with one payment -->
     <AppModal :model-value="payOrders.length > 0" :title="payOrders.length > 1 ? `Receive payment · ${payOrders.length} bills` : payOrders.length ? `Receive payment · Token #${payOrders[0].token_label}` : ''" size="xl" @update:model-value="payOrders = []">
-      <div v-if="payOrders.length" class="grid md:grid-cols-5 gap-5">
+      <div v-if="payOrders.length" class="grid md:grid-cols-5 gap-4">
         <!-- Bills -->
-        <div class="md:col-span-2 space-y-3">
-          <div class="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3">
-            <div class="text-xs text-gray-500">Amount due{{ payOrders.length > 1 ? ` · ${payOrders.length} bills` : '' }}</div>
-            <div class="text-3xl font-extrabold text-gray-900 leading-tight">{{ fmt(payTotal) }}</div>
+        <div class="md:col-span-2 space-y-2.5 text-xs">
+          <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Amount due{{ payOrders.length > 1 ? ` · ${payOrders.length} bills` : '' }}</div>
+            <div class="text-2xl font-extrabold text-gray-900 leading-tight">{{ fmt(payTotal) }}</div>
           </div>
-          <div class="max-h-72 overflow-y-auto divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm">
-            <template v-if="payOrders.length === 1">
-              <div class="px-3 py-2 text-xs text-gray-500">{{ orderTypeLabel(payOrders[0].order_type) }}{{ payOrders[0].table_label ? ' · ' + payOrders[0].table_label : '' }}{{ payOrders[0].customer_name ? ' · ' + payOrders[0].customer_name : '' }}</div>
-              <div v-for="it in payOrders[0].items" :key="it.id" class="px-3 py-1.5 flex justify-between gap-2">
-                <span class="min-w-0 truncate">{{ qty(it.quantity) }} × {{ it.name }}</span><span class="text-gray-700">{{ fmt(it.line_total) }}</span>
-              </div>
-            </template>
-            <template v-else>
-              <div v-for="o in payOrders" :key="o.id" class="px-3 py-2 flex justify-between gap-2 items-center">
-                <span class="min-w-0">
-                  <b>#{{ o.token_label }}</b>
-                  <span class="text-xs text-gray-500 ml-1">{{ o.table_label || orderTypeLabel(o.order_type) }} · {{ o.items?.length || 0 }} item(s)</span>
-                </span>
-                <span class="flex items-center gap-2">
-                  <span class="font-semibold">{{ fmt(o.total) }}</span>
-                  <button type="button" class="text-gray-400 hover:text-red-600" title="Leave this bill out" @click="dropPayOrder(o.id)"><i class="fa-solid fa-xmark"></i></button>
-                </span>
-              </div>
-            </template>
+          <div class="rounded-lg border border-gray-200 overflow-hidden">
+            <div class="px-2.5 py-1.5 bg-gray-50 border-b border-gray-100 text-[11px] font-bold uppercase tracking-wide text-gray-600">
+              <template v-if="payOrders.length === 1"><i class="fa-solid fa-receipt mr-1"></i>Token #{{ payOrders[0].token_label }} · {{ payOrders[0].items?.length || 0 }} item(s)</template>
+              <template v-else><i class="fa-solid fa-receipt mr-1"></i>Selected bills</template>
+            </div>
+            <div class="max-h-64 overflow-y-auto divide-y divide-gray-100">
+              <template v-if="payOrders.length === 1">
+                <div class="px-2.5 py-1 text-[11px] text-gray-500">{{ orderTypeLabel(payOrders[0].order_type) }}{{ payOrders[0].table_label ? ' · ' + payOrders[0].table_label : '' }}{{ payOrders[0].customer_name ? ' · ' + payOrders[0].customer_name : '' }}</div>
+                <div v-for="it in payOrders[0].items" :key="it.id" class="px-2.5 py-1 flex justify-between gap-2">
+                  <span class="min-w-0 truncate">{{ qty(it.quantity) }} × {{ it.name }}</span><span class="text-gray-700">{{ fmt(it.line_total) }}</span>
+                </div>
+              </template>
+              <template v-else>
+                <div v-for="o in payOrders" :key="o.id" class="px-2.5 py-1.5 flex justify-between gap-2 items-center">
+                  <span class="min-w-0">
+                    <b>#{{ o.token_label }}</b>
+                    <span class="text-[11px] text-gray-500 ml-1">{{ o.table_label || orderTypeLabel(o.order_type) }} · {{ o.items?.length || 0 }} item(s)</span>
+                  </span>
+                  <span class="flex items-center gap-2">
+                    <span class="font-semibold">{{ fmt(o.total) }}</span>
+                    <button type="button" class="text-gray-400 hover:text-red-600" title="Leave this bill out" @click="dropPayOrder(o.id)"><i class="fa-solid fa-xmark"></i></button>
+                  </span>
+                </div>
+              </template>
+            </div>
           </div>
-          <p v-if="payOrders.length > 1" class="text-xs text-gray-500">Each bill is saved as paid with its share of this payment, in token order. One bill is printed per token.</p>
+          <p v-if="payOrders.length > 1" class="text-[11px] text-gray-500">Each bill is saved as paid with its share of this payment, in token order. One bill prints per token.</p>
         </div>
 
         <!-- Payment -->
@@ -161,7 +167,7 @@
         </div>
       </div>
       <template #footer>
-        <button class="mp-btn mp-btn-primary mp-btn-block mp-btn-lg" :disabled="busy" @click="confirmPay">
+        <button class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy" @click="confirmPay">
           <i class="fa-solid fa-check"></i> Confirm {{ fmt(payTotal) }} &amp; print {{ payOrders.length > 1 ? payOrders.length + ' bills' : 'bill' }}
         </button>
       </template>
