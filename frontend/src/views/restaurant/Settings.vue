@@ -176,6 +176,17 @@
             <b>Paper size</b> to the printer's roll size (e.g. <b>80 x 3276 mm</b>), <b>Margins: None</b>, <b>Scale: Default</b>.
             <b>Sides of the bill cut off?</b> Choose a smaller <b>Print width</b> (try 70, then 68 mm).
           </p>
+          <details class="mp-muted" style="margin-top: 8px; font-size: 12px">
+            <summary style="cursor: pointer; font-weight: 700; color: #1d4ed8">Print straight to the printer, without the print window</summary>
+            <ol style="margin: 6px 0 0 18px; display: grid; gap: 3px">
+              <li>In Windows <b>Printers &amp; scanners</b>, set the receipt printer as the <b>default printer</b> (turn off “Let Windows manage my default printer”).</li>
+              <li>In the printer's <b>Printing preferences</b>: paper <b>80 x 3276 mm</b> (or the roll size), Paper type <b>Receipt</b>, cut <b>Partial cut</b>.</li>
+              <li>Close Microsoft Edge fully. Right-click the Edge shortcut on the desktop → <b>Properties</b>.</li>
+              <li>In <b>Target</b>, after <code>msedge.exe"</code>, add a space and <code>--kiosk-printing</code>, then OK. Always open the app from this shortcut.</li>
+              <li>Press <b>Test print</b> above. It should print at once. If the sides are cut, choose a smaller <b>Print width</b> here (70 or 68 mm); the browser's scale setting is not used in this mode.</li>
+            </ol>
+            <p style="margin-top: 4px">To get the print window back, remove <code>--kiosk-printing</code> from the shortcut. This works the same for Google Chrome.</p>
+          </details>
         </div>
         <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Bill text</div>
