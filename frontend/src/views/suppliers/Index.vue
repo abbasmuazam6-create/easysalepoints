@@ -11,7 +11,6 @@
       @add="openAddModal"
       @delete="bulkDelete"
       @print-ledger="openPrintLedger"
-      @view-ledger="openLedgerPage"
     />
 
     <!-- Filters -->
@@ -211,14 +210,6 @@
       @confirm="confirmBulkDelete"
       @cancel="showBulkDeleteModal = false"
     />
-
-    <!-- ✅ Print Supplier Ledger Modal -->
-    <PrintSupplierLedgerModal
-      v-if="showPrintLedgerModal"
-      :show="showPrintLedgerModal"
-      :supplier="printLedgerSupplier"
-      @close="closePrintLedger"
-    />
   </div>
 </template>
 
@@ -234,7 +225,7 @@ import DataTable from '@/components/common/DataTable.vue';
 import ConfirmModal from '@/components/common/ConfirmModal.vue';
 import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
 import AddSupplierModal from '@/views/suppliers/components/AddSupplierModal.vue';
-import PrintSupplierLedgerModal from './components/PrintSupplierLedgerModal.vue';
+import { openLedgerTab } from '@/utils/ledgerTab';
 
 const supplierStore = useSupplierStore();
 const shopStore = useShopStore();
@@ -284,10 +275,8 @@ const selectedIds = ref<number[]>([]);
 // Modals
 const showAddModal = ref(false);
 const showBulkDeleteModal = ref(false);
-const showPrintLedgerModal = ref(false);
 const bulkDeleteMessage = ref('');
 const bulkDeleteCount = ref(0);
-const printLedgerSupplier = ref<any>(null);
 
 // ============================================================
 // TABLE CONFIG
@@ -311,14 +300,6 @@ const actions = computed(() => [
     class: 'add',
     event: 'add',
     requiresSelection: false,
-  },
-  {
-    key: 'view-ledger',
-    label: 'Ledger',
-    icon: '📒',
-    class: 'print',
-    event: 'view-ledger',
-    requiresSelection: true,
   },
   {
     key: 'print-ledger',
@@ -465,13 +446,6 @@ async function saveAddSupplier(data: any) {
 // ✅ PRINT LEDGER DEBUGGED FLOW
 // ============================================================
 const router = useRouter();
-function openLedgerPage() {
-  if (selectedIds.value.length !== 1) {
-    showToast('Please select one supplier to open the ledger', 'warning');
-    return;
-  }
-  router.push(`/dashboard/suppliers/${selectedIds.value[0]}/ledger`);
-}
 
 function openPrintLedger() {
 
@@ -498,14 +472,8 @@ function openPrintLedger() {
     return;
   }
   
-  // Set payload first, then toggle modal display
-  printLedgerSupplier.value = { ...supplier };
-  showPrintLedgerModal.value = true;
-}
-
-function closePrintLedger() {
-  showPrintLedgerModal.value = false;
-  printLedgerSupplier.value = null;
+  // the ledger opens in its own tab: pick the dates there, then Print / PDF
+  openLedgerTab(router, 'supplier', supplier);
 }
 
 // ============================================================

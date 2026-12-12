@@ -2,7 +2,7 @@
   <div class="mp-page mp-scroll" style="gap: 10px">
     <!-- Toolbar -->
     <div class="mp-card mp-card-pad mp-toolbar" style="margin: 0">
-      <button class="mp-btn mp-btn-light" @click="router.back()"><i class="fa-solid fa-arrow-left"></i> Back</button>
+      <button class="mp-btn mp-btn-light" @click="close"><i class="fa-solid fa-xmark"></i> Close</button>
       <div class="mp-tabs">
         <button v-for="p in presets" :key="p.key" class="mp-tab" :class="{ active: preset === p.key }" @click="applyPreset(p.key)">{{ p.label }}</button>
       </div>
@@ -85,12 +85,20 @@ import { printReport, periodLabel } from '@/utils/printReport';
 import { useShopStore } from '@/stores/shop';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
+import { useTabStore } from '@/stores/tabs';
 
-const props = defineProps<{ kind: 'customer' | 'supplier'; id: number }>();
+const props = defineProps<{ kind: 'customer' | 'supplier'; id: number; tabId?: string }>();
 const router = useRouter();
 const shopStore = useShopStore();
 const authStore = useAuthStore();
 const { showToast } = useToastStore();
+const tabStore = useTabStore();
+
+/** Opened as a tab: close the tab. Opened from a link: go back. */
+function close() {
+  if (props.tabId && tabStore.isTabOpen(props.tabId)) tabStore.removeTab(props.tabId);
+  else router.back();
+}
 
 const presets = [
   { key: 'month', label: 'This month' },

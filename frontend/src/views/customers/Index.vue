@@ -198,14 +198,6 @@
       @cancel="showBulkDeleteModal = false"
     />
 
-    <!-- ✅ Print Ledger Modal - MOVED TO BOTTOM WITH OTHER MODALS -->
-    <PrintLedgerModal
-      v-if="showPrintLedgerModal"
-      :show="showPrintLedgerModal"
-      :customer="printLedgerCustomer"
-      @close="showPrintLedgerModal = false"
-    />
-
   </div>
 </template>
 
@@ -222,7 +214,7 @@ import ConfirmModal from '@/components/common/ConfirmModal.vue';
 import StickyTotalRow from '@/components/common/StickyTotalRow.vue';
 import AddCustomerModal from '@/views/customers/components/AddCustomerModal.vue';
 import EditCustomerModal from '@/views/customers/components/EditCustomerModal.vue';
-import PrintLedgerModal from './components/PrintLedgerModal.vue';
+import { openLedgerTab } from '@/utils/ledgerTab';
 
 const router = useRouter();
 const route = useRoute();
@@ -274,11 +266,9 @@ const selectedIds = ref<number[]>([]);
 const showAddModal = ref(false);
 const showEditModal = ref(false);
 const showBulkDeleteModal = ref(false);
-const showPrintLedgerModal = ref(false);
 const bulkDeleteMessage = ref('');
 const editCustomerData = ref<any>(null);
 const bulkDeleteCount = ref(0);
-const printLedgerCustomer = ref<any>(null);
 const printLedgerMessage = ref('');
 
 // ============================================================
@@ -552,8 +542,8 @@ function printLedger() {
     return;
   }
   
-  printLedgerCustomer.value = customer;
-  showPrintLedgerModal.value = true;
+  // the ledger opens in its own tab: pick the dates there, then Print / PDF
+  openLedgerTab(router, 'customer', customer);
 }
 
 // ============================================================
