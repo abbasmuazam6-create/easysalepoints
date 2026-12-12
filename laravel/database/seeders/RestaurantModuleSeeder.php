@@ -24,7 +24,7 @@ class RestaurantModuleSeeder extends Seeder
 {
     public const PERMISSIONS = [
         'restaurant-pos' => ['view', 'create'],
-        'restaurant-orders' => ['view', 'cancel', 'discount'],
+        'restaurant-orders' => ['view', 'cancel', 'discount', 'delete'],
         'restaurant-kitchen' => ['view'],
         'restaurant-menu' => ['view', 'create', 'edit', 'delete'],
         'restaurant-reports' => ['view'],

@@ -67,6 +67,7 @@ class RestaurantSettings
             'receipt_header' => '',
             'receipt_footer' => 'Thank you! Please come again.',
             'show_logo_on_receipt' => true,
+            'show_duplicate_on_reprint' => true, // print "DUPLICATE COPY" on reprinted bills
             'payment_qr_text' => '',         // e.g. "Raast ID: 03xx..." printed on bill
         ];
     }

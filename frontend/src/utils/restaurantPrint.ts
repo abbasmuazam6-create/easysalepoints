@@ -152,7 +152,7 @@ function receiptHtml(
       ${settings.receipt_header ? `<div class="shop-sub">${esc(settings.receipt_header).replace(/\n/g, '<br>')}</div>` : ''}
     </div>
     <div class="band">${title}</div>
-    ${opts.duplicate ? '<div class="stamp">DUPLICATE COPY</div>' : ''}
+    ${opts.duplicate && settings.show_duplicate_on_reprint !== false ? '<div class="stamp">DUPLICATE COPY</div>' : ''}
 
     <div class="tokenbox">
       <div><div class="t-l">Token</div><div class="t-v">${esc(order.token_label)}</div></div>
@@ -165,6 +165,7 @@ function receiptHtml(
       ${meta('Cashier', esc(order.paid_by_user?.name || order.user?.name || ''))}
       ${meta('Customer', esc(order.customer_name || ''))}
       ${meta('Phone', esc(order.customer_phone || ''))}
+      ${meta('Rider', esc((order as any).rider_name || ''))}
     </table>
     ${order.customer_address ? `<div class="sm"><b>Address:</b> ${esc(order.customer_address)}</div>` : ''}
 
@@ -240,6 +241,7 @@ function kotHtml(order: RestaurantOrder, settings: RestaurantSettings, opts: { d
       <tr><td class="k">Time</td><td class="v">${fmtTime(now)} · ${fmtDate(now)}</td></tr>
       <tr><td class="k">Order</td><td class="v">${esc(order.order_no)}</td></tr>
       ${order.user?.name ? `<tr><td class="k">By</td><td class="v">${esc(order.user.name)}</td></tr>` : ''}
+      ${(order as any).rider_name ? `<tr><td class="k">Rider</td><td class="v">${esc((order as any).rider_name)}</td></tr>` : ''}
     </table>
     <div class="rule2"></div>
     ${lines}

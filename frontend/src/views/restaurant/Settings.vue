@@ -121,6 +121,7 @@
             <label><input v-model="form.cashier_can_change_copies" type="checkbox" /> Cashier can change copies on each order</label>
             <label><input v-model="form.auto_print_kot" type="checkbox" /> Print KOT automatically when an order is sent</label>
             <label><input v-model="form.auto_print_receipt" type="checkbox" /> Print bill automatically after payment</label>
+            <label><input v-model="form.show_duplicate_on_reprint" type="checkbox" /> Print “DUPLICATE COPY” on reprinted bills</label>
           </div>
           <p class="mp-muted" style="margin-top: 8px; font-size: 12px">
             <b>Blank paper after the bill, or bill printed too small?</b> Choose <b>“Let the printer decide”</b>, then in the print window set

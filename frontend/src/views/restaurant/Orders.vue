@@ -10,6 +10,11 @@
       @print-bills="bulkPrint('receipt')"
       @print-kots="bulkPrint('kot')"
       @pay-selected="paySelected"
+      @view-selected="viewing = selectedRows[0] || null"
+      @revert-selected="revertSelected"
+      @cancel-selected="startVoid('cancel')"
+      @delete-selected="startVoid('delete')"
+      @restore-selected="restoreSelected"
     />
 
     <div class="mp-toolbar">
@@ -18,7 +23,7 @@
           {{ s.label }}<span v-if="counts[s.key]"> ({{ counts[s.key] }})</span>
         </button>
       </div>
-      <input v-model="date" type="date" class="mp-input" :disabled="status === 'open' || status === 'khata'" @change="load" />
+      <input v-model="date" type="date" class="mp-input" :disabled="status === 'open' || status === 'khata' || status === 'deleted'" @change="load" />
       <select v-model="orderType" class="mp-select">
         <option value="">All types</option>
         <option v-for="(l, k) in ORDER_TYPE_LABELS" :key="k" :value="k">{{ l }}</option>
@@ -44,7 +49,7 @@
         @update:selected-ids="selectedIds = $event"
       >
         <template #col-token_label="{ item }">
-          <b>#{{ item.token_label }}</b>
+          <a href="#" class="token-link" title="View order" @click.prevent="viewing = item"><b>#{{ item.token_label }}</b></a>
           <div class="mp-muted" style="font-size: 10px">{{ item.order_no }}</div>
         </template>
         <template #col-created_at="{ item }">{{ time(item.created_at) }}</template>
@@ -54,6 +59,7 @@
         <template #col-customer_name="{ item }">
           {{ item.customer_name || '—' }}
           <div v-if="item.customer_phone" class="mp-muted" style="font-size: 10px">{{ item.customer_phone }}</div>
+          <div v-if="item.rider_name" class="mp-muted" style="font-size: 10px"><i class="fa-solid fa-motorcycle"></i> {{ item.rider_name }}</div>
         </template>
         <template #col-items_count="{ item }">
           <span :title="item.items.map((i: any) => qty(i.quantity) + ' × ' + i.name).join('\n')">{{ item.items.length }} item(s)</span>
@@ -67,17 +73,21 @@
           <div v-if="item.payment_reference" class="mp-muted" style="font-size: 10px">{{ item.payment_reference }}</div>
         </template>
         <template #col-status="{ item }">
-          <span class="mp-badge" :class="statusCls(item.status)">{{ item.status === 'open' ? 'unpaid' : item.status }}</span>
-          <span class="mp-badge mp-badge-gray" style="margin-left: 3px">{{ item.kitchen_status }}</span>
+          <template v-if="item.deleted_at">
+            <span class="mp-badge mp-badge-red">deleted</span>
+            <div class="mp-muted" style="font-size: 10px">{{ item.deleted_by_name || '' }} · {{ dateTime(item.deleted_at) }}</div>
+            <div v-if="item.delete_reason" class="mp-muted" style="font-size: 10px">“{{ item.delete_reason }}”</div>
+          </template>
+          <template v-else>
+            <span class="mp-badge" :class="statusCls(item.status)">{{ item.status === 'open' ? 'unpaid' : item.status }}</span>
+            <span class="mp-badge mp-badge-gray" style="margin-left: 3px">{{ item.kitchen_status }}</span>
+          </template>
         </template>
         <template #actions="{ item }">
-          <button class="mp-act mp-act-view" @click="viewing = item">View</button>
-          <button class="mp-act mp-act-edit" title="Print bill" @click="reprint(item, 'receipt')">Bill</button>
-          <button class="mp-act mp-act-edit" title="Print KOT" @click="reprint(item, 'kot')">KOT</button>
-          <button v-if="item.status === 'open'" class="mp-act mp-act-pay" @click="startPay(item)">Pay</button>
-          <button v-if="(item.khata_balance || 0) > 0" class="mp-act mp-act-pay" @click="startReceive(item)">Receive</button>
-          <button v-if="item.status === 'paid' && canVoid" class="mp-act mp-act-warn" title="Paid by mistake? Make the bill unpaid again" @click="startCancel(item, 'revert')">Revert</button>
-          <button v-if="item.status !== 'cancelled' && canVoid" class="mp-act mp-act-delete" @click="startCancel(item)">Cancel</button>
+          <template v-if="!item.deleted_at">
+            <button class="mp-act mp-act-edit" title="Print bill" @click="reprint(item, 'receipt')"><i class="fa-solid fa-receipt"></i> Bill</button>
+            <button class="mp-act mp-act-edit" title="Print kitchen ticket" @click="reprint(item, 'kot')"><i class="fa-solid fa-fire-burner"></i> KOT</button>
+          </template>
         </template>
       </ListTable>
     </div>
@@ -150,20 +160,24 @@
       </template>
     </AppModal>
 
-    <!-- Cancel -->
-    <AppModal :model-value="!!cancelOrder" :title="cancelOrder ? `${cancelMode === 'revert' ? 'Revert payment of' : 'Cancel'} token #${cancelOrder.token_label}` : ''" size="sm" @update:model-value="cancelOrder = null">
+    <!-- Cancel / Revert / Delete (one or several orders) -->
+    <AppModal :model-value="voidTargets.length > 0" :title="voidTitle" size="sm" @update:model-value="voidTargets = []">
       <div class="mp-field">
+        <div class="mp-muted" style="margin-bottom: 6px">Token(s): <b>{{ voidTargets.map((o) => '#' + o.token_label).join(', ') }}</b></div>
         <label class="mp-label">Reason (saved in the audit log)</label>
-        <input v-model="cancelReason" class="mp-input" :placeholder="cancelMode === 'revert' ? 'e.g. paid by mistake, wrong payment method' : 'e.g. customer left, wrong order'" />
-        <p v-if="cancelMode === 'revert'" class="mp-muted" style="margin-top: 6px">
-          The bill becomes <b>unpaid</b> again ({{ cancelOrder ? methodLabel(cancelOrder.payment_method) : '' }} removed), so you can edit it or take payment again.
-          Stock is put back, and an udhaar bill is taken off the customer's khata.
+        <input v-model="cancelReason" class="mp-input" :placeholder="voidMode === 'revert' ? 'e.g. paid by mistake, wrong payment method' : voidMode === 'delete' ? 'e.g. test order, entered twice' : 'e.g. customer left, wrong order'" />
+        <p v-if="voidMode === 'revert'" class="mp-muted" style="margin-top: 6px">
+          The bill becomes <b>unpaid</b> again, so you can edit it or take payment again. Stock is put back, and an udhaar bill is taken off the customer's khata.
         </p>
-        <p v-else class="mp-muted" style="margin-top: 6px">Stock used by this bill is put back. An udhaar bill is removed from the customer's khata.</p>
+        <p v-else-if="voidMode === 'delete'" class="mp-muted" style="margin-top: 6px">
+          Deleted orders are hidden from lists and reports. You can see them in the <b>Deleted</b> tab and restore them. Paid bills cannot be deleted: revert the payment first.
+        </p>
+        <p v-else class="mp-muted" style="margin-top: 6px">Cancelled orders stay in the list marked “cancelled”. Stock used is put back, and an udhaar bill is removed from the customer's khata.</p>
       </div>
       <template #footer>
-        <button v-if="cancelMode === 'revert'" class="mp-btn mp-btn-primary mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Revert payment</button>
-        <button v-else class="mp-btn mp-btn-danger mp-btn-block" :disabled="busy || cancelReason.trim().length < 3" @click="confirmCancel">Cancel order</button>
+        <button class="mp-btn mp-btn-block" :class="voidMode === 'revert' ? 'mp-btn-primary' : 'mp-btn-danger'" :disabled="busy || cancelReason.trim().length < 3" @click="confirmVoid">
+          {{ voidMode === 'revert' ? 'Revert payment' : voidMode === 'delete' ? `Delete ${voidTargets.length} order(s)` : `Cancel ${voidTargets.length} order(s)` }}
+        </button>
       </template>
     </AppModal>
   </div>
@@ -192,12 +206,28 @@ const statusTabs = [
   { key: 'paid', label: 'Paid' },
   { key: 'cancelled', label: 'Cancelled' },
   { key: 'khata', label: 'Udhaar to collect' },
+  { key: 'deleted', label: 'Deleted' },
 ];
-const actions = [
-  { key: 'pay', label: 'Pay / receive', event: 'pay-selected', requiresSelection: true },
-  { key: 'print', label: 'Print bills', class: 'edit', event: 'print-bills', requiresSelection: true },
-  { key: 'kot', label: 'Print KOTs', class: 'edit', event: 'print-kots', requiresSelection: true },
-];
+// Everything except printing lives here and works on the selected orders
+const actions = computed(() => {
+  if (status.value === 'deleted') {
+    return [
+      { key: 'view', label: 'View', class: 'edit', event: 'view-selected', requiresSelection: true },
+      ...(canDelete.value ? [{ key: 'restore', label: 'Restore', class: 'pay', event: 'restore-selected', requiresSelection: true }] : []),
+    ];
+  }
+  return [
+    { key: 'view', label: 'View', class: 'edit', event: 'view-selected', requiresSelection: true },
+    { key: 'pay', label: 'Pay / receive', class: 'pay', event: 'pay-selected', requiresSelection: true },
+    { key: 'print', label: 'Print bills', class: 'edit', event: 'print-bills', requiresSelection: true },
+    { key: 'kot', label: 'Print KOTs', class: 'edit', event: 'print-kots', requiresSelection: true },
+    ...(canVoid.value ? [
+      { key: 'revert', label: 'Revert payment', class: 'revert', event: 'revert-selected', requiresSelection: true },
+      { key: 'cancel', label: 'Cancel', class: 'damaged', event: 'cancel-selected', requiresSelection: true },
+    ] : []),
+    ...(canDelete.value ? [{ key: 'delete', label: 'Delete', event: 'delete-selected', requiresSelection: true }] : []),
+  ];
+});
 const columns = [
   { key: 'token_label', label: 'Token', width: '90px' },
   { key: 'created_at', label: 'Time', width: '70px' },
@@ -226,11 +256,18 @@ const payOrder = ref<RestaurantOrder | null>(null);
 const payMethod = ref('cash');
 const reference = ref('');
 const received = ref<number | null>(null);
-const cancelOrder = ref<RestaurantOrder | null>(null);
 const cancelReason = ref('');
-const cancelMode = ref<'cancel' | 'revert'>('cancel');
+const voidTargets = ref<RestaurantOrder[]>([]);
+const voidMode = ref<'cancel' | 'revert' | 'delete'>('cancel');
+const voidTitle = computed(() => {
+  const n = voidTargets.value.length;
+  if (voidMode.value === 'revert') return `Revert payment · token #${voidTargets.value[0]?.token_label || ''}`;
+  return `${voidMode.value === 'delete' ? 'Delete' : 'Cancel'} ${n === 1 ? 'token #' + voidTargets.value[0]?.token_label : n + ' orders'}`;
+});
 const { can } = usePermissions();
 const canVoid = computed(() => can('restaurant-orders.cancel'));
+const canDelete = computed(() => can('restaurant-orders.delete'));
+const dateTime = (s: string) => new Date(s).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const fmt = (v: any) => money(v, settings.value?.currency || 'Rs');
 const typeLabel = (t: string) => ORDER_TYPE_LABELS[t] || t;
@@ -274,7 +311,9 @@ async function load() {
   loading.value = true;
   try {
     const params: Record<string, any> = {};
-    if (status.value === 'khata') {
+    if (status.value === 'deleted') {
+      params.deleted = 1;
+    } else if (status.value === 'khata') {
       params.khata = 1;
       params.all_dates = 1;
     } else {
@@ -377,31 +416,69 @@ async function confirmReceive() {
   }
 }
 
-function startCancel(o: RestaurantOrder, mode: 'cancel' | 'revert' = 'cancel') {
-  cancelMode.value = mode;
-  cancelOrder.value = o;
+/** Open the reason box for the selected orders; only the ones the action applies to are kept. */
+function startVoid(mode: 'cancel' | 'delete') {
+  const list = mode === 'delete'
+    ? selectedRows.value.filter((o) => o.status !== 'paid')
+    : selectedRows.value.filter((o) => o.status !== 'cancelled');
+  const skipped = selectedRows.value.length - list.length;
+  if (!list.length) {
+    return showToast(mode === 'delete' ? 'Paid bills cannot be deleted. Revert the payment first.' : 'The selected orders are already cancelled.', 'warning');
+  }
+  if (skipped) showToast(`${skipped} selected order(s) skipped (${mode === 'delete' ? 'paid: revert first' : 'already cancelled'})`, 'info');
+  voidMode.value = mode;
+  voidTargets.value = list;
   cancelReason.value = '';
 }
 
-async function confirmCancel() {
-  if (!cancelOrder.value) return;
+function revertSelected() {
+  const paid = selectedRows.value.filter((o) => o.status === 'paid');
+  if (!paid.length) return showToast('Select a paid order to revert', 'warning');
+  if (paid.length > 1) showToast('Reverting one bill at a time; starting with the first selected', 'info');
+  voidMode.value = 'revert';
+  voidTargets.value = [paid[0]];
+  cancelReason.value = '';
+}
+
+async function confirmVoid() {
+  const reason = cancelReason.value.trim();
   busy.value = true;
-  try {
-    const o = cancelOrder.value;
-    if (cancelMode.value === 'revert') {
-      await restaurantApi.revertPayment(o.id, cancelReason.value.trim());
-      showToast(`Token #${o.token_label} is unpaid again`, 'success');
-    } else {
-      await restaurantApi.cancelOrder(o.id, cancelReason.value.trim());
-      showToast(`Token #${o.token_label} cancelled`, 'success');
+  let ok = 0;
+  const failed: string[] = [];
+  for (const o of voidTargets.value) {
+    try {
+      if (voidMode.value === 'revert') await restaurantApi.revertPayment(o.id, reason);
+      else if (voidMode.value === 'delete') await restaurantApi.deleteOrder(o.id, reason);
+      else await restaurantApi.cancelOrder(o.id, reason);
+      ok++;
+    } catch (e) {
+      failed.push(`#${o.token_label}: ${apiError(e, 'failed')}`);
     }
-    cancelOrder.value = null;
-    load();
-  } catch (e) {
-    showToast(apiError(e, cancelMode.value === 'revert' ? 'Could not revert the payment' : 'Could not cancel'), 'error');
-  } finally {
-    busy.value = false;
   }
+  busy.value = false;
+  const verb = voidMode.value === 'revert' ? 'reverted' : voidMode.value === 'delete' ? 'deleted' : 'cancelled';
+  if (ok) showToast(`${ok} order(s) ${verb}`, 'success');
+  if (failed.length) showToast(failed.join(' · '), 'error');
+  voidTargets.value = [];
+  selectedIds.value = [];
+  load();
+}
+
+async function restoreSelected() {
+  const list = selectedRows.value;
+  if (!list.length) return;
+  let ok = 0;
+  for (const o of list) {
+    try {
+      await restaurantApi.restoreOrder(o.id);
+      ok++;
+    } catch (e) {
+      showToast(`#${o.token_label}: ${apiError(e, 'could not restore')}`, 'error');
+    }
+  }
+  if (ok) showToast(`${ok} order(s) restored`, 'success');
+  selectedIds.value = [];
+  load();
 }
 
 onMounted(async () => {
@@ -409,3 +486,8 @@ onMounted(async () => {
   load();
 });
 </script>
+
+<style scoped>
+.token-link { color: #047857; text-decoration: none; }
+.token-link:hover { text-decoration: underline; }
+</style>

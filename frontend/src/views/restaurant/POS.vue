@@ -119,10 +119,16 @@
             <option v-for="t in settings?.tables || []" :key="t" :value="t">{{ t }}{{ busyTables.has(t) ? ' • occupied' : '' }}</option>
           </select>
         </div>
-        <div v-if="orderType !== 'dine_in'" class="grid grid-cols-2 gap-2">
+        <!-- Customer (all order types, optional). A phone number finds the saved customer or saves a new one. -->
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="customerPhone" placeholder="Customer phone" inputmode="tel" class="px-3 py-2 rounded-lg border border-gray-200 text-sm" @blur="lookupCustomer" />
           <input v-model="customerName" placeholder="Customer name" class="px-3 py-2 rounded-lg border border-gray-200 text-sm" />
-          <input v-model="customerPhone" placeholder="Phone" class="px-3 py-2 rounded-lg border border-gray-200 text-sm" />
+          <div v-if="customerFound" class="col-span-2 -mt-1 text-[11px] text-emerald-700"><i class="fa-solid fa-user-check"></i> Saved customer: {{ customerFound }}</div>
           <input v-if="orderType === 'delivery'" v-model="customerAddress" placeholder="Delivery address" class="col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm" />
+          <select v-if="orderType === 'delivery'" v-model="riderId" class="col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm">
+            <option :value="null">{{ riders.length ? 'Select rider' : 'No riders (add staff with type Rider)' }}</option>
+            <option v-for="r in riders" :key="r.id" :value="r.id">{{ r.name }}{{ r.phone ? ' · ' + r.phone : '' }}</option>
+          </select>
         </div>
       </div>
 
@@ -453,6 +459,36 @@ const tableLabel = ref('');
 const customerName = ref('');
 const customerPhone = ref('');
 const customerAddress = ref('');
+const riderId = ref<number | null>(null);
+const riders = ref<{ id: number; name: string; phone?: string }[]>([]);
+const customerFound = ref('');
+
+/** Phone typed: fill name/address from the saved customer (the server also links or saves it on save). */
+async function lookupCustomer() {
+  customerFound.value = '';
+  const digits = customerPhone.value.replace(/\D+/g, '');
+  if (digits.length < 7) return;
+  try {
+    const res = await restaurantApi.searchCustomers(digits.slice(-7));
+    const d = res.data?.data;
+    const list: any[] = Array.isArray(d) ? d : d?.data || [];
+    const hit = list.find((c) => String(c.phone || '').replace(/\D+/g, '').slice(-10) === digits.slice(-10));
+    if (hit) {
+      customerFound.value = hit.name;
+      if (!customerName.value) customerName.value = hit.name;
+      if (!customerAddress.value && hit.address) customerAddress.value = hit.address;
+    }
+  } catch {
+    /* lookup is only a convenience */
+  }
+}
+async function loadRiders() {
+  try {
+    riders.value = (await restaurantApi.getRiders()).data.data || [];
+  } catch {
+    riders.value = [];
+  }
+}
 const discount = ref<number>(0);
 const kotCopies = ref(1);
 const receiptCopies = ref(1);
@@ -644,6 +680,8 @@ function resetCart() {
   customerName.value = '';
   customerPhone.value = '';
   customerAddress.value = '';
+  customerFound.value = '';
+  riderId.value = null;
   discount.value = 0;
   payReference.value = '';
   kotCopies.value = settings.value?.kot_copies ?? 1;
@@ -657,6 +695,8 @@ function loadOrderIntoCart(o: RestaurantOrder) {
   customerName.value = o.customer_name || '';
   customerPhone.value = o.customer_phone || '';
   customerAddress.value = o.customer_address || '';
+  riderId.value = o.rider_id ?? null;
+  customerFound.value = '';
   discount.value = Number(o.discount_amount) || 0;
   cart.value = o.items.map((it, i) => {
     const menu = items.value.find((m) => m.id === it.menu_item_id);
@@ -681,6 +721,7 @@ function buildPayload(): OrderPayload {
     customer_name: customerName.value || null,
     customer_phone: customerPhone.value || null,
     customer_address: orderType.value === 'delivery' ? customerAddress.value || null : null,
+    rider_id: orderType.value === 'delivery' ? riderId.value : null,
     discount_amount: Number(discount.value) || 0,
     items: cart.value
       .filter((l) => Number(l.quantity) > 0)
@@ -822,7 +863,7 @@ onMounted(async () => {
   }
   kotCopies.value = settings.value?.kot_copies ?? 1;
   receiptCopies.value = settings.value?.receipt_copies ?? 1;
-  await Promise.all([loadMenu(), loadOpenOrders()]);
+  await Promise.all([loadMenu(), loadOpenOrders(), loadRiders()]);
 });
 
 // No auto refresh: running orders reload when the cashier opens the panel (and after every save / payment)

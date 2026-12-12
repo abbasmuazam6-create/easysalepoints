@@ -260,6 +260,65 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         ])->assertStatus(422);
     }
 
+    public function test_phone_links_or_saves_customer_and_rider_is_kept(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $item = $this->makeMenuItem($shopId, 500);
+
+        // new phone -> customer saved; same number written differently -> same customer
+        $a = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'dine_in', 'customer_name' => 'Asad', 'customer_phone' => '0333-1234567',
+            'items' => [['menu_item_id' => $item, 'quantity' => 1]],
+        ])->assertStatus(201);
+        $cid = $a->json('data.customer_id');
+        $this->assertNotNull($cid);
+        $this->assertDatabaseHas('customers', ['id' => $cid, 'shop_id' => $shopId, 'name' => 'Asad']);
+
+        $b = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'takeaway', 'customer_phone' => '+92 333 1234567',
+            'items' => [['menu_item_id' => $item, 'quantity' => 1]],
+        ])->assertStatus(201);
+        $this->assertEquals($cid, $b->json('data.customer_id'));
+        $this->assertEquals(1, DB::table('customers')->where('shop_id', $shopId)->count());
+
+        // rider from staff of type Rider, only on delivery
+        $typeId = DB::table('staff_types')->insertGetId(['shop_id' => $shopId, 'name' => 'Rider', 'slug' => 'rider'] + $this->ts());
+        $riderId = DB::table('staff_members')->insertGetId(['shop_id' => $shopId, 'staff_type_id' => $typeId, 'name' => 'Bilal', 'is_active' => true] + $this->ts());
+        $this->getJson('/api/restaurant/riders')->assertOk()->assertJsonPath('data.0.name', 'Bilal');
+
+        $d = $this->postJson('/api/restaurant/orders', [
+            'order_type' => 'delivery', 'rider_id' => $riderId, 'customer_address' => 'Street 1',
+            'items' => [['menu_item_id' => $item, 'quantity' => 2]],
+            'payment' => ['method' => 'cash'],
+        ])->assertStatus(201)->assertJsonPath('data.rider_name', 'Bilal');
+        $riders = $this->getJson('/api/restaurant/reports/summary')->json('data.by_rider');
+        $this->assertEquals('Bilal', $riders[0]['rider']);
+        $this->assertEquals(1000, (float) $riders[0]['cash']);
+    }
+
+    public function test_unpaid_order_can_be_deleted_and_restored_but_paid_cannot(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $item = $this->makeMenuItem($shopId, 300);
+
+        $open = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $item, 'quantity' => 1]]])->json('data.id');
+        $paid = $this->postJson('/api/restaurant/orders', ['order_type' => 'takeaway', 'items' => [['menu_item_id' => $item, 'quantity' => 1]], 'payment' => ['method' => 'cash']])->json('data.id');
+
+        $this->deleteJson("/api/restaurant/orders/{$open}", [])->assertStatus(422); // reason required
+        $this->deleteJson("/api/restaurant/orders/{$open}", ['reason' => 'Entered twice'])->assertOk();
+        $this->deleteJson("/api/restaurant/orders/{$paid}", ['reason' => 'Oops'])->assertStatus(422); // revert first
+
+        $this->assertCount(1, $this->getJson('/api/restaurant/orders')->json('data'));
+        $deleted = $this->getJson('/api/restaurant/orders?deleted=1')->assertOk()->json('data');
+        $this->assertEquals($open, $deleted[0]['id']);
+        $this->assertEquals('Entered twice', $deleted[0]['delete_reason']);
+
+        $this->postJson("/api/restaurant/orders/{$open}/restore")->assertOk();
+        $this->assertCount(2, $this->getJson('/api/restaurant/orders')->json('data'));
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

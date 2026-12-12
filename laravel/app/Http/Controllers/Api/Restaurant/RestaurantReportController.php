@@ -72,6 +72,13 @@ class RestaurantReportController extends RestaurantBaseController
         $byType = (clone $paid)->select('order_type', DB::raw('COUNT(*) as orders'), DB::raw('SUM(total) as amount'))
             ->groupBy('order_type')->orderByDesc('amount')->get();
 
+        // Deliveries per rider (staff of type Rider), paid delivery orders only
+        $byRider = \Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'rider_id')
+            ? (clone $paid)->where('restaurant_orders.order_type', 'delivery')
+                ->selectRaw("COALESCE(restaurant_orders.rider_name, 'No rider') as rider, COUNT(*) as orders, SUM(restaurant_orders.total) as amount, SUM(CASE WHEN restaurant_orders.payment_method = 'cash' THEN restaurant_orders.total ELSE 0 END) as cash")
+                ->groupBy('restaurant_orders.rider_name')->orderByDesc('amount')->get()
+            : collect();
+
         $byCashier = (clone $paid)->leftJoin('users', 'users.id', '=', 'restaurant_orders.paid_by')
             ->select('users.name as cashier', DB::raw('COUNT(*) as orders'), DB::raw('SUM(restaurant_orders.total) as amount'), DB::raw('SUM(restaurant_orders.discount_amount) as discounts'))
             ->groupBy('users.name')->orderByDesc('amount')->get();
@@ -144,6 +151,7 @@ class RestaurantReportController extends RestaurantBaseController
             'by_payment_method' => $byPayment,
             'by_order_type' => $byType,
             'by_cashier' => $byCashier,
+            'by_rider' => $byRider,
             'top_items' => $topItems,
             'by_day' => $byDay,
             'expenses_by_category' => $expensesByCategory,

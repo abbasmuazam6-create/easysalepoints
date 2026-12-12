@@ -145,6 +145,16 @@
           </div>
         </ReportSection>
 
+        <ReportSection v-if="(s.by_rider || []).length" anchor="sec-riders" title="Deliveries by rider" color="teal" icon="fa-solid fa-motorcycle"
+          subtitle="Paid delivery orders per rider. “Cash to hand over” is what each rider collected in cash."
+          :figure="sumBy(s.by_rider, 'orders')" figure-label="deliveries">
+          <table class="rp-table">
+            <thead><tr><th>Rider</th><th class="r">Deliveries</th><th class="r">Amount</th><th class="r">Cash to hand over</th></tr></thead>
+            <tbody><tr v-for="x in s.by_rider" :key="x.rider"><td>{{ x.rider }}</td><td class="r">{{ x.orders }}</td><td class="r">{{ fmt(x.amount) }}</td><td class="r"><b>{{ fmt(x.cash) }}</b></td></tr></tbody>
+            <tfoot><tr><td>Total</td><td class="r">{{ sumBy(s.by_rider, 'orders') }}</td><td class="r">{{ fmt(sumBy(s.by_rider, 'amount')) }}</td><td class="r">{{ fmt(sumBy(s.by_rider, 'cash')) }}</td></tr></tfoot>
+          </table>
+        </ReportSection>
+
         <ReportSection anchor="sec-menu" number="5" title="Menu items" color="amber" icon="fa-solid fa-bowl-food"
           subtitle="What sells and what earns. Margin = profit ÷ sales; red is below 40%; “no cost” means the item has no cost or recipe yet."
           :figure="itemRows.length" figure-label="items sold">

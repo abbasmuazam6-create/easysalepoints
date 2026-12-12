@@ -113,6 +113,15 @@
             </table>
           </ReportSection>
         </div>
+        <ReportSection v-if="(r.by_rider || []).length" title="Deliveries by rider" color="teal" icon="fa-solid fa-motorcycle"
+          subtitle="Paid delivery orders per rider. “Cash to hand over” is what each rider collected in cash from customers."
+          :figure="sum(r.by_rider, 'orders')" figure-label="deliveries">
+          <table class="rp-table">
+            <thead><tr><th>Rider</th><th class="r">Deliveries</th><th class="r">Amount</th><th class="r">Cash to hand over</th></tr></thead>
+            <tbody><tr v-for="x in r.by_rider" :key="x.rider"><td>{{ x.rider }}</td><td class="r">{{ x.orders }}</td><td class="r">{{ fmt(x.amount) }}</td><td class="r"><b>{{ fmt(x.cash) }}</b></td></tr></tbody>
+            <tfoot><tr><td>Total</td><td class="r">{{ sum(r.by_rider, 'orders') }}</td><td class="r">{{ fmt(sum(r.by_rider, 'amount')) }}</td><td class="r">{{ fmt(sum(r.by_rider, 'cash')) }}</td></tr></tfoot>
+          </table>
+        </ReportSection>
       </template>
 
       <!-- ================= MENU ITEMS ================= -->

@@ -35,6 +35,7 @@ export interface RestaurantSettings {
   receipt_header: string;
   receipt_footer: string;
   show_logo_on_receipt: boolean;
+  show_duplicate_on_reprint?: boolean;
   payment_qr_text: string;
   allow_credit: boolean;
   deduct_stock_on_sale: boolean;
@@ -102,6 +103,11 @@ export interface RestaurantOrder {
   customer_name?: string | null;
   customer_phone?: string | null;
   customer_address?: string | null;
+  rider_id?: number | null;
+  rider_name?: string | null;
+  deleted_at?: string | null;
+  delete_reason?: string | null;
+  deleted_by_name?: string | null;
   status: 'open' | 'paid' | 'cancelled';
   kitchen_status: 'pending' | 'ready' | 'served';
   kitchen_round?: number;
@@ -138,6 +144,7 @@ export interface OrderPayload {
   customer_name?: string | null;
   customer_phone?: string | null;
   customer_address?: string | null;
+  rider_id?: number | null;
   notes?: string | null;
   discount_amount?: number;
   items: Array<{ menu_item_id: number; quantity: number; amount?: number | null; notes?: string | null }>;
@@ -188,6 +195,9 @@ export const restaurantApi = {
   updateOrder: (id: number, data: OrderPayload) => api.put(`/restaurant/orders/${id}`, data),
   payOrder: (id: number, payment: PaymentPayload) => api.post(`/restaurant/orders/${id}/pay`, { payment }),
   cancelOrder: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/cancel`, { reason }),
+  deleteOrder: (id: number, reason: string) => api.delete(`/restaurant/orders/${id}`, { data: { reason } }),
+  restoreOrder: (id: number) => api.post(`/restaurant/orders/${id}/restore`),
+  getRiders: () => api.get('/restaurant/riders'),
   revertPayment: (id: number, reason: string) => api.post(`/restaurant/orders/${id}/revert-payment`, { reason }),
   markPrinted: (id: number, type: 'receipt' | 'kot') => api.post(`/restaurant/orders/${id}/printed`, { type }),
 

@@ -38,6 +38,15 @@ class RestaurantOrderController extends RestaurantBaseController
         if (!$shop) return $this->notRestaurant();
 
         $q = Order::where('shop_id', $shop->id)->with(['items', 'user:id,name']);
+        if ($request->boolean('deleted')) {
+            // Deleted orders (hidden from everything else), newest deletions first
+            $q = Order::onlyTrashed()->where('shop_id', $shop->id)->with(['items', 'user:id,name']);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'deleted_by')) {
+                $q->leftJoin('users as du', 'du.id', '=', 'restaurant_orders.deleted_by')
+                    ->select('restaurant_orders.*', 'du.name as deleted_by_name');
+            }
+            return $this->ok($q->orderByDesc('restaurant_orders.deleted_at')->limit(500)->get());
+        }
 
         if ($request->filled('from') || $request->filled('to')) {
             if ($request->filled('from')) $q->whereDate('business_date', '>=', $request->from);
@@ -58,6 +67,9 @@ class RestaurantOrderController extends RestaurantBaseController
         }
         if ($request->filled('order_type')) {
             $q->where('order_type', $request->order_type);
+        }
+        if ($request->filled('rider_id') && $this->hasRiderColumns()) {
+            $q->where('rider_id', (int) $request->rider_id);
         }
         if ($request->filled('search')) {
             $s = $request->search;
@@ -143,7 +155,7 @@ class RestaurantOrderController extends RestaurantBaseController
                     'notes' => $data['notes'] ?? null,
                     'status' => 'open',
                     'kitchen_status' => 'pending',
-                ]);
+                ] + $this->customerAndRider($shop->id, $data));
 
                 $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
 
@@ -199,7 +211,7 @@ class RestaurantOrderController extends RestaurantBaseController
                     'customer_phone' => $data['customer_phone'] ?? null,
                     'customer_address' => $data['customer_address'] ?? null,
                     'notes' => $data['notes'] ?? null,
-                ]);
+                ] + $this->customerAndRider($shop->id, $data));
 
                 // Remember what the kitchen already finished, line by line
                 $done = [];
@@ -427,6 +439,7 @@ class RestaurantOrderController extends RestaurantBaseController
             'customer_name' => 'nullable|string|max:150',
             'customer_phone' => 'nullable|string|max:30',
             'customer_address' => 'nullable|string|max:255',
+            'rider_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:500',
             'discount_amount' => 'nullable|numeric|min:0',
             'items' => 'required|array|min:1|max:200',
@@ -451,6 +464,109 @@ class RestaurantOrderController extends RestaurantBaseController
             'payment.amount_received' => 'nullable|numeric|min:0',
             'payment.customer_id' => 'nullable|integer',
         ];
+    }
+
+    /**
+     * Customer: a phone number finds the saved customer (last 10 digits match) or saves a new one.
+     * Rider: only for delivery, from this shop's staff.
+     */
+    protected function customerAndRider(int $shopId, array $data): array
+    {
+        $out = [];
+        $phone = trim((string) ($data['customer_phone'] ?? ''));
+        $digits = preg_replace('/\D+/', '', $phone);
+        if (strlen($digits) >= 7) {
+            $tail = substr($digits, -10);
+            $customer = Customer::where('shop_id', $shopId)
+                ->whereRaw("RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '.', ''), ?) = ?", [strlen($tail), $tail])
+                ->orderBy('id')->first();
+            if (!$customer) {
+                $name = trim((string) ($data['customer_name'] ?? '')) ?: 'Customer ' . $phone;
+                $customer = Customer::create([
+                    'shop_id' => $shopId,
+                    'name' => $name,
+                    'phone' => $phone,
+                    'address' => $data['customer_address'] ?? null,
+                    'is_active' => true,
+                ]);
+            }
+            $out['customer_id'] = $customer->id;
+        } else {
+            $out['customer_id'] = null;
+        }
+
+        if ($this->hasRiderColumns()) {
+            $out['rider_id'] = null;
+            $out['rider_name'] = null;
+            if (($data['order_type'] ?? '') === 'delivery' && !empty($data['rider_id'])) {
+                $rider = DB::table('staff_members')->where('shop_id', $shopId)->where('id', (int) $data['rider_id'])->first(['id', 'name']);
+                if (!$rider) throw new \RuntimeException('The selected rider was not found.');
+                $out['rider_id'] = $rider->id;
+                $out['rider_name'] = $rider->name;
+            }
+        }
+        return $out;
+    }
+
+    protected function hasRiderColumns(): bool
+    {
+        static $has = null;
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'rider_id');
+    }
+
+    /** Staff whose type is Rider (for the delivery rider list). */
+    public function riders(Request $request)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+        if (!\Illuminate\Support\Facades\Schema::hasTable('staff_members')) return $this->ok([]);
+
+        $riders = DB::table('staff_members as m')
+            ->join('staff_types as t', 't.id', '=', 'm.staff_type_id')
+            ->where('m.shop_id', $shop->id)->where('m.is_active', true)
+            ->where(fn ($w) => $w->where('t.slug', 'like', '%rider%')->orWhere('t.name', 'like', '%rider%'))
+            ->orderBy('m.name')->get(['m.id', 'm.name', 'm.phone']);
+        return $this->ok($riders);
+    }
+
+    // ============================================================
+    // DELETE (hidden, not erased) and RESTORE. Only unpaid orders:
+    // a paid bill must be reverted first, so cash and khata stay correct.
+    // ============================================================
+    public function destroy(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $v = Validator::make($request->all(), ['reason' => 'required|string|min:3|max:255']);
+        if ($v->fails()) return $this->fail('Please give a reason for deleting.', 422, $v->errors());
+
+        $order = Order::where('shop_id', $shop->id)->findOrFail($id);
+        if ($order->status === 'paid') {
+            return $this->fail("Token #{$order->token_label} is paid. Revert the payment first, then delete it.");
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'deleted_by')) {
+            $order->forceFill(['deleted_by' => $request->user()->id, 'delete_reason' => $request->reason])->save();
+        }
+        $order->delete();
+        $this->audit($request, $shop, 'restaurant_order.deleted', $order, $order->only(['status', 'total']), ['reason' => $request->reason]);
+
+        return $this->ok(null, "Token #{$order->token_label} deleted");
+    }
+
+    public function restore(Request $request, $id)
+    {
+        $shop = $this->restaurantShop($request);
+        if (!$shop) return $this->notRestaurant();
+
+        $order = Order::onlyTrashed()->where('shop_id', $shop->id)->findOrFail($id);
+        $order->restore();
+        if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_orders', 'deleted_by')) {
+            $order->forceFill(['deleted_by' => null, 'delete_reason' => null])->save();
+        }
+        $this->audit($request, $shop, 'restaurant_order.restored', $order, null, []);
+
+        return $this->ok($order->fresh(['items', 'user:id,name']), "Token #{$order->token_label} restored");
     }
 
     protected function hasAmountColumn(): bool
@@ -598,6 +714,7 @@ class RestaurantOrderController extends RestaurantBaseController
      */
     protected function applyCredit(Order $order, int $customerId, int $userId): void
     {
+        $customerId = $customerId ?: (int) $order->customer_id; // the customer found/saved from the phone number
         $customer = $customerId
             ? Customer::where('shop_id', $order->shop_id)->where('id', $customerId)->lockForUpdate()->first()
             : null;
