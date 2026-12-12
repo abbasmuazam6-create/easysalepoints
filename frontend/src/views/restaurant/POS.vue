@@ -213,7 +213,7 @@
             :disabled="!cart.length || saving"
             @click="sendToKitchen"
           >
-            <i class="fa-solid fa-fire-burner mr-1"></i>{{ editingOrder ? 'Update & KOT' : 'Send to Kitchen' }}
+            <i class="fa-solid fa-fire-burner mr-1"></i>{{ editingOrder ? 'Update & KOT' : settings?.kitchen_flow === false ? 'Save & print KOT' : 'Send to Kitchen' }}
           </button>
           <button
             class="py-3 rounded-lg font-semibold text-sm bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"
@@ -751,7 +751,7 @@ async function sendToKitchen() {
       printKot(order, settings.value, kotCopies.value, false);
       await markPrinted(order, kotCopies.value, 0);
     }
-    showToast(`Token #${order.token_label} sent to kitchen`, 'success');
+    showToast(settings.value?.kitchen_flow === false ? `Token #${order.token_label} saved` : `Token #${order.token_label} sent to kitchen`, 'success');
     resetCart();
     loadOpenOrders();
   } catch (e) {

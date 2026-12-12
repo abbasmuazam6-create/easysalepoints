@@ -36,6 +36,7 @@ export interface RestaurantSettings {
   receipt_footer: string;
   show_logo_on_receipt: boolean;
   show_duplicate_on_reprint?: boolean;
+  kitchen_flow?: boolean;
   payment_qr_text: string;
   allow_credit: boolean;
   deduct_stock_on_sale: boolean;

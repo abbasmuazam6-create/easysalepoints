@@ -319,6 +319,28 @@ class RestaurantOrderTest extends MysqlFeatureTestCase
         $this->assertCount(2, $this->getJson('/api/restaurant/orders')->json('data'));
     }
 
+    public function test_kitchen_flow_off_saves_orders_as_served_and_kot_shows_only_new_items(): void
+    {
+        $shopId = $this->makeShop('restaurant');
+        $this->actAsAdminFor($shopId);
+        $this->putJson('/api/restaurant/settings', ['kitchen_flow' => false])->assertOk();
+        $a = $this->makeMenuItem($shopId, 500);
+        $b = $this->makeMenuItem($shopId, 100);
+
+        $o = $this->postJson('/api/restaurant/orders', ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $a, 'quantity' => 1]]])
+            ->assertStatus(201)->assertJsonPath('data.kitchen_status', 'served');
+        $id = $o->json('data.id');
+        $this->assertCount(0, $this->getJson('/api/restaurant/kitchen/orders?kitchen_status=pending,ready&all_dates=1')->json('data'));
+
+        // add-on: old item counts as already sent, only the new one is "to make"; order stays served
+        $u = $this->putJson("/api/restaurant/orders/{$id}", ['order_type' => 'dine_in', 'items' => [
+            ['menu_item_id' => $a, 'quantity' => 1], ['menu_item_id' => $b, 'quantity' => 2],
+        ]])->assertOk()->assertJsonPath('data.kitchen_status', 'served')->assertJsonPath('data.kitchen_round', 2);
+        $items = collect($u->json('data.items'))->keyBy('menu_item_id');
+        $this->assertEquals(1, (float) $items[$a]['done_quantity']);
+        $this->assertEquals(0, (float) $items[$b]['done_quantity']);
+    }
+
     public function test_dashboard_returns_today_figures(): void
     {
         $shopId = $this->makeShop('restaurant');

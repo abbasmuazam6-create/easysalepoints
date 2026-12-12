@@ -68,6 +68,7 @@ class RestaurantSettings
             'receipt_footer' => 'Thank you! Please come again.',
             'show_logo_on_receipt' => true,
             'show_duplicate_on_reprint' => true, // print "DUPLICATE COPY" on reprinted bills
+            'kitchen_flow' => true,          // false = busy counter: KOT and bill print, orders are saved as ready + served
             'payment_qr_text' => '',         // e.g. "Raast ID: 03xx..." printed on bill
         ];
     }

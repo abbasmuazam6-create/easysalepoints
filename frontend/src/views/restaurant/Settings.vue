@@ -40,6 +40,19 @@
       <!-- ============ ORDERS & TABLES ============ -->
       <div v-if="tab === 'orders'" class="mp-grid-2">
         <div class="mp-card mp-card-pad">
+          <div class="mp-card-title">Kitchen flow</div>
+          <label class="flow-switch">
+            <input v-model="form.kitchen_flow" type="checkbox" />
+            <span>
+              <b>Use the kitchen screen</b> (send → ready → served)
+              <span class="mp-muted" style="display: block; font-size: 12px; margin-top: 2px">
+                Turn <b>off</b> for a busy counter: orders only print the KOT and bill, and are saved as ready and served at once.
+                Running (unpaid) table orders still work.
+              </span>
+            </span>
+          </label>
+        </div>
+        <div class="mp-card mp-card-pad">
           <div class="mp-card-title">Order types</div>
           <div v-for="t in form.order_types" :key="t.key" class="mp-toolbar" style="margin-bottom: 6px">
             <input v-model="t.active" type="checkbox" />
@@ -286,6 +299,8 @@ onMounted(async () => {
 .chip button { border: none; background: transparent; color: #9ca3af; cursor: pointer; font-size: 10px; padding: 0 4px; }
 .chip button:hover { color: #dc2626; }
 
+.flow-switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13px; }
+.flow-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: #059669; }
 .design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 .design { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px; background: #f8fafc; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
 .design:hover { border-color: #a7f3d0; }

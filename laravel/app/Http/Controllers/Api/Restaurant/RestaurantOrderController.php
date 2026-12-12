@@ -154,7 +154,9 @@ class RestaurantOrderController extends RestaurantBaseController
                     'customer_address' => $data['customer_address'] ?? null,
                     'notes' => $data['notes'] ?? null,
                     'status' => 'open',
-                    'kitchen_status' => 'pending',
+                    // Kitchen flow off (busy counter): the KOT is printed and the order counts as served at once
+                    'kitchen_status' => empty($settings['kitchen_flow']) ? 'served' : 'pending',
+                    'ready_at' => empty($settings['kitchen_flow']) ? now() : null,
                 ] + $this->customerAndRider($shop->id, $data));
 
                 $this->writeItemsAndTotals($order, $shop, $settings, $data['items'], (float) ($data['discount_amount'] ?? 0));
@@ -213,11 +215,13 @@ class RestaurantOrderController extends RestaurantBaseController
                     'notes' => $data['notes'] ?? null,
                 ] + $this->customerAndRider($shop->id, $data));
 
-                // Remember what the kitchen already finished, line by line
+                // Remember what the kitchen already finished, line by line.
+                // Kitchen flow off: everything already on the order was sent on an earlier KOT.
+                $flowOff = empty($settings['kitchen_flow']);
                 $done = [];
                 foreach ($locked->items()->get() as $old) {
                     $k = $old->menu_item_id . '|' . trim((string) $old->notes);
-                    $done[$k] = ($done[$k] ?? 0) + (float) $old->done_quantity;
+                    $done[$k] = ($done[$k] ?? 0) + (float) ($flowOff ? $old->quantity : $old->done_quantity);
                 }
 
                 $locked->items()->delete();
@@ -233,7 +237,9 @@ class RestaurantOrderController extends RestaurantBaseController
                 }
 
                 // New items go back to the kitchen as an add-on round; finished items stay marked
-                if ($hasNew && $locked->kitchen_status !== 'pending') {
+                if ($hasNew && $flowOff) {
+                    $locked->update(['kitchen_round' => (int) $locked->kitchen_round + 1]); // KOT says ADD-ON; stays served
+                } elseif ($hasNew && $locked->kitchen_status !== 'pending') {
                     $locked->update([
                         'kitchen_status' => 'pending',
                         'kitchen_round' => (int) $locked->kitchen_round + 1,

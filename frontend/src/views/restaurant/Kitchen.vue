@@ -1,5 +1,8 @@
 <template>
   <div ref="rootEl" class="p-4 space-y-4 bg-gray-900 min-h-[calc(100vh-7rem)]">
+    <div v-if="flowOff" class="rounded-lg bg-amber-100 text-amber-900 px-4 py-3 text-sm">
+      <i class="fa-solid fa-circle-info mr-1"></i> The kitchen flow is <b>off</b> (Settings → Kitchen flow). Orders are printed on the KOT and saved as served, so nothing waits here.
+    </div>
     <div class="flex items-center justify-between text-white">
       <div>
         <h2 class="text-xl font-bold"><i class="fa-solid fa-fire-burner mr-2 text-orange-400"></i>Kitchen orders</h2>
@@ -70,8 +73,11 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { restaurantApi, apiError, ORDER_TYPE_LABELS, type RestaurantOrder } from '@/api/restaurant';
 import { useToastStore } from '@/stores/toast';
+import { useRestaurant } from '@/composables/useRestaurant';
 
 const { showToast } = useToastStore();
+const { settings, loadSettings } = useRestaurant();
+const flowOff = computed(() => settings.value?.kitchen_flow === false);
 const orders = ref<RestaurantOrder[]>([]);
 const rootEl = ref<HTMLElement | null>(null);
 const showReady = ref(true);
@@ -115,6 +121,7 @@ async function setStatus(o: RestaurantOrder, status: 'ready' | 'served') {
 }
 
 onMounted(() => {
+  loadSettings().catch(() => {});
   load();
   // No auto refresh (server load): the kitchen presses Refresh; the list also reloads after each status change
   clock = window.setInterval(() => (now.value = Date.now()), 30000);
